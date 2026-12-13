@@ -1,0 +1,23 @@
+# kfNavTool development + runtime environment (conda env "kfnav").
+# Versions = the psfest env (known to resolve on this Mac).
+# kfnav/core uses NumPy only (runs in Pyodide); SciPy only in tests/tools.
+name: kfnav
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12.16
+  - numpy=2.5.5
+  - scipy=1.18.1            # tests only (chi-square bounds, reference checks)
+  # backend (local dev server; production runs the core in Pyodide)
+  - fastapi=0.165.2
+  - uvicorn=0.55.0
+  - pydantic=2.14.4
+  # plotting (notebooks, reports)
+  - matplotlib=3.11.2
+  # dev
+  - pytest=9.2.0
+  - ruff=0.17.6
+  - mypy=2.4.1
+  - ipykernel=7.4.0
+  - pip=26.3

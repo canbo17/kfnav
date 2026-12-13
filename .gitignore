@@ -1,0 +1,19 @@
+# python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+.DS_Store
+.env
+# generated
+results/
+frontend/node_modules/
+frontend/*.tsbuildinfo
+kfnav/ui/static/
+dist/
+build/
+.impeccable/config.local.json
+.impeccable/cache/

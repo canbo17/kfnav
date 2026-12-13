@@ -108,6 +108,27 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
           { name: "vertical", t: d.t, y: tk.sig_v, color: "#fda4af", width: 1.2, dash: "dot" },
         ] },
       ];
+      case "velocity": {
+        // ground speed / climb rate: truth line, track line, GPS dots; error = |v_est - v_true| (3D)
+        const gsT = d.vx.map((v, i) => Math.hypot(v, d.vy[i]));
+        const rate = res.meta.display_rate_hz;
+        const ti = (tt: number) => Math.min(Math.round(tt * rate), d.t.length - 1); // truth index at a time
+        const L = (k: "gs" | "vz"): Layer[] => {
+          const out: Layer[] = [];
+          if (layers.truth) out.push({ name: "truth", t: d.t, y: k === "gs" ? gsT : d.vz, color: C.truth });
+          if (layers.gps) out.push({ name: "GPS", t: gt, y: gv(k === "gs" ? g.vx.map((v, i) => Math.hypot(v, g.vy[i])) : g.vz), color: C.gps, mode: "markers", size: 3 });
+          if (layers.track) out.push({ name: "track (EKF)", t: d.t, y: k === "gs" ? tk.vx.map((v, i) => (v == null || tk.vy[i] == null ? null : Math.hypot(v, tk.vy[i]!))) : tk.vz, color: C.track, width: 1.3 });
+          return out;
+        };
+        const err: Layer[] = [];
+        if (layers.gps) err.push({ name: "GPS", t: gt, y: gv(g.t.map((tt, i) => { const j = ti(tt); return Math.max(Math.hypot(g.vx[i] - d.vx[j], g.vy[i] - d.vy[j], g.vz[i] - d.vz[j]), 1e-3); })), color: C.gps, width: 1 });
+        if (layers.track) err.push({ name: "track (EKF)", t: d.t, y: tk.vx.map((v, i) => (v == null ? null : Math.max(Math.hypot(v - d.vx[i], tk.vy[i]! - d.vy[i], tk.vz[i]! - d.vz[i]), 1e-3))), color: C.track, width: 1.2 });
+        return [
+          { key: "gs", title: "ground speed", unit: "m/s", layers: L("gs") },
+          { key: "vz", title: "climb rate", unit: "m/s", layers: L("vz") },
+          { key: "ve", title: "velocity error (3D)", unit: "m/s", log: true, layers: err },
+        ];
+      }
       case "errors": return [
         { key: "eh", title: "horizontal position error", unit: "m", log: true, layers: pos("err_h") },
         { key: "ev", title: "vertical position error", unit: "m", log: true, layers: pos("err_v") },

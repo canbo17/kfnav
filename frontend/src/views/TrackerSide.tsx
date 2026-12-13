@@ -57,6 +57,7 @@ export default function TrackerPanel({ cfg, setCfg, res, layers, setLayers, bott
           <Num label="min elevation °" value={tc.radar.min_el_deg} step={0.1} set={(x) => setR({ min_el_deg: x })} title="below this the beam hits the ground" />
           <Num label="antenna height m" value={tc.mast_m} step={5} set={(x) => set({ mast_m: x })} title="radar horizon: higher sees farther" />
         </div>
+        <p className="hint">A radar never measures the velocity vector: only the speed along its line of sight (Doppler). The tracker builds the full velocity from how the position moves between scans plus the Doppler of each radar; two radars at different angles see two different components. Bottom row <b>velocity</b> shows the result.</p>
         <p className="hint">Angle noise turns into metres that grow with range: 2 mrad is 20 m across the beam at 10 km, 200 m at 100 km. A second radar looking from another side pins that down.</p>
       </Collapse>
 

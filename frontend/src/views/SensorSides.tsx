@@ -75,7 +75,7 @@ export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: {
       {bottom === "prediction" && (
         <>
           <Num label="predict ahead (s)" value={horizon} step={1} min={0.1} set={predict.set} title="10 s = 10 radar scans at 1 Hz = 100 display samples" />
-          <p className="hint">At every moment each filter predicts where the aircraft will be <b>{horizon} s</b> later using its own state function (position + velocity x time, the constant-velocity model), with no new measurement. The plots show that prediction's error when the time comes, and a "no model" reference (assume it stays where it is). The 3D plot draws each prediction ahead as a dashed line.</p>
+          <p className="hint">At every moment each filter predicts where the aircraft will be <b>{horizon} s</b> later using its own state function (position + velocity x time, the constant-velocity model), with no new measurement. Bottom row: the predicted altitude against the true altitude when that time comes, then the horizontal and vertical prediction errors against the truth, with a "no model" reference (assume it stays where it is). The 3D plot draws each prediction as a dashed line and the true position at that time as a hollow blue dot.</p>
         </>
       )}
       {bottom === "errors" && <p className="hint">Errors: every source on the same logarithmic scale (each grid line is 10x), so metres and kilometres fit on one plot.</p>}

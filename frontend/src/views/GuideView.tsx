@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ab, GLOSSARY } from "../components/Abbr";
 import { mem } from "../lib/mem";
+import GuideSummary from "./GuideSummary";
 
 function Chapter({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   const [open, setOpen] = useState(() => mem.getItem(`kfnav.guide.${id}`) === "1");
@@ -21,10 +22,10 @@ function Chapter({ id, title, children }: { id: string; title: string; children:
 
 export default function GuideView() {
   return (
-    <div className="guide">
+    <div className="guide guide-2col">
       <article>
         <h2>Guide</h2>
-        <p className="muted">Click a chapter to open it. Dotted-underlined words show a short explanation on hover.</p>
+        <p className="muted">Click a chapter to open it. Dotted-underlined words show a short explanation on hover. The right-hand side summarises every symbol and what each method takes in and gives out.</p>
 
         <Chapter id="use" title="Using the tool">
           <ol>
@@ -103,29 +104,9 @@ export default function GuideView() {
           <p>What to look for: with GPS the onboard estimate dominates (metres vs tens of metres). Jam the GPS (an outage on the Flight tab, or GPS off for the centralized filter) and the fused estimates hand over to the radars while the onboard one drifts.</p>
         </Chapter>
 
-        <Chapter id="io" title="Each method: inputs, state and outputs">
-          <p>Vectors are in the local map frame (East, North, Up) unless marked; p = position (3), v = velocity (3). "Per step" is what one filter cycle consumes.</p>
-          <div className="io-wrap">
-            <table className="io">
-              <thead><tr><th>Method</th><th>Inputs (per step)</th><th>State it carries</th><th>Outputs</th></tr></thead>
-              <tbody>
-                <tr><td>IMU only (dead reckoning)</td><td>f_b (3) specific force, w_b (3) body rate, 100 Hz; initial p, v, attitude</td><td>p, v, attitude C_nb (no uncertainty)</td><td>p, v, roll / pitch / yaw</td></tr>
-                <tr><td>GPS receiver</td><td>satellite signals</td><td>-</td><td>z_gps = [p (3), v (3)] at 5 Hz</td></tr>
-                <tr><td>Onboard IMU + GPS (error-state EKF)</td><td>predict: f_b, w_b (100 Hz); update: z_gps (6)</td><td>nominal: p, v, C_nb, b_a (3), b_g (3), GPS wander (3); error state (18) = [dp, dv, tilt, db_a, db_g, b_gps] with covariance P (18 x 18)</td><td>p, v, attitude, bias estimates, P</td></tr>
-                <tr><td>Radar (each site)</td><td>the aircraft echo</td><td>-</td><td>z_radar = [range, azimuth, elevation, range rate] (4) at its scan rate, with the site position</td></tr>
-                <tr><td>Tracker (IMM EKF)</td><td>z_radar (4) of every radar, in time order; no IMU, no GPS</td><td>per model: x = [p, v] (6), P (6 x 6); model probabilities (quiet, maneuver)</td><td>x (6), P (6 x 6), probability of maneuver</td></tr>
-                <tr><td>Centralized fusion</td><td>predict: f_b, w_b; update: z_gps (6) and z_radar (4), in time order</td><td>same 18-state error filter as onboard</td><td>p, v, attitude, P</td></tr>
-                <tr><td>Track-to-track</td><td>(x_onboard, P_onboard) and (x_tracker, P_tracker), each [p, v] (6) and 6 x 6</td><td>none (combines at each instant)</td><td>x (6), P (6 x 6)</td></tr>
-                <tr><td>Covariance intersection</td><td>same as track-to-track</td><td>none</td><td>x (6), P (6 x 6), weight w on onboard</td></tr>
-                <tr><td>Prediction ahead</td><td>x(t) = [p, v] (6) of any estimate, horizon tau</td><td>-</td><td>x(t + tau) = [p + v tau, v]</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </Chapter>
-
         <Chapter id="predict" title="Prediction ahead">
           <p>Every filter cycle starts by predicting: the state function moves the estimate forward to the next measurement. Here you can stretch that prediction further: at each moment, where will the aircraft be <b>tau</b> seconds later if no new measurement came? With the trackers' model (nearly constant velocity) the answer is p + v tau. Choose <b>prediction ahead</b> as the bottom row and set the horizon (10 s = 10 radar scans at 1 Hz).</p>
-          <p>What to look for: in straight flight the prediction stays within metres even 10 s ahead; in a turn or at the top of a climb it misses by tens to hundreds of metres, because the model assumes no maneuver. The accuracy of the estimate matters far less than the motion model once tau is long: that is why trackers add maneuver models (the IMM) and why a pilot's intent (the route) is valuable information. The "no model" curve (assume the aircraft stays put) shows how much the velocity alone buys.</p>
+          <p>The prediction row plots, for each estimate, the predicted altitude against the true altitude at the time the prediction comes true, and the horizontal and vertical prediction errors against the truth. What to look for: in straight flight the prediction stays within metres even 10 s ahead; in a turn or at the top of a climb it misses by tens to hundreds of metres, because the model assumes no maneuver. The accuracy of the estimate matters far less than the motion model once tau is long: that is why trackers add maneuver models (the IMM) and why a pilot's intent (the route) is valuable information. The "no model" curve (assume the aircraft stays put) shows how much the velocity alone buys.</p>
         </Chapter>
 
         <Chapter id="glossary" title="Glossary">
@@ -134,6 +115,7 @@ export default function GuideView() {
           </dl>
         </Chapter>
       </article>
+      <GuideSummary />
     </div>
   );
 }

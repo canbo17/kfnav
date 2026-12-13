@@ -156,13 +156,19 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
         const rate = res.meta.display_rate_hz;
         const pe = est.map((x) => ({ ...x, p: predError(x.e, d.x, d.y, d.z, d.t, horizon, rate) }));
         const hold = est.length ? predError(est[0].e, d.x, d.y, d.z, d.t, horizon, rate, true) : null;
+        const k = Math.round(horizon * rate);
+        const altPred: Layer[] = [
+          { name: "truth", t: d.t, y: d.z, color: C.truth, width: 2 }, // always: the reference
+          ...est.map((x) => ({ name: `${x.name}, predicted`, t: d.t.slice(k), dash: "dot",
+            y: d.t.slice(k).map((_, i) => (x.e.z[i] == null || x.e.vz[i] == null ? null : x.e.z[i]! + x.e.vz[i]! * horizon)), color: x.color, width: 1.4 })),
+        ];
         return [
-          { key: "ph", title: `${horizon} s ahead: horizontal prediction error`, unit: "m", log: true, layers: pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.eh, color: x.color, width: 1.2 })) },
-          { key: "pv", title: `${horizon} s ahead: vertical prediction error`, unit: "m", log: true, layers: pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.ev, color: x.color, width: 1.2 })) },
-          { key: "pm", title: `does the model help? (${est[0]?.name ?? "-"})`, unit: "m", log: true, layers: est.length && hold ? [
-            { name: "constant-velocity prediction", t: pe[0].p.t, y: pe[0].p.eh, color: est[0].color, width: 1.3 },
-            { name: "no model (stays put)", t: hold.t, y: hold.eh, color: "#64748b", width: 1.2, dash: "dot" },
-          ] : [] },
+          { key: "pa", title: `altitude: truth vs predicted ${horizon} s earlier`, unit: "m", layers: altPred },
+          { key: "ph", title: `${horizon} s ahead: horizontal error vs truth`, unit: "m", log: true, layers: [
+            ...pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.eh, color: x.color, width: 1.2 })),
+            ...(hold ? [{ name: "no model (stays put)", t: hold.t, y: hold.eh, color: "#64748b", width: 1.1, dash: "dot" }] : []),
+          ] },
+          { key: "pv", title: `${horizon} s ahead: vertical error vs truth`, unit: "m", log: true, layers: pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.ev, color: x.color, width: 1.2 })) },
         ];
       }
       case "consistency": {

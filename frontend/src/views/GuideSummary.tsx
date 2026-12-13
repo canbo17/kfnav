@@ -21,27 +21,28 @@ const SYMBOLS: [string, string, string][] = [
   ["tau", "prediction horizon", "s"],
 ];
 
-interface Row { m: string; color?: string; in: string; state: string; out: string }
+interface Row { m: string; color?: string; in: string[]; how: string; state: string; out: string }
+// inputs are labelled by origin: onboard / ground, measurement (raw sensor data) / estimate (a filter's output)
 const ROWS: Row[] = [
-  { m: "IMU only (dead reckoning)", color: "#f59e0b", in: "f_b, w_b at 100 Hz; the starting p, v, attitude", state: "p, v, attitude (no uncertainty kept)", out: "p, v, roll / pitch / yaw: drifting" },
-  { m: "GPS receiver", color: "#34d399", in: "satellite signals", state: "-", out: "z_gps (6) at 5 Hz; roll / pitch / yaw derived from v" },
-  { m: "Onboard IMU + GPS filter", color: "#fdba74", in: "predict with f_b, w_b (100 Hz); correct with z_gps (6)", state: "p, v, attitude, b_a, b_g, b_gps; error state dx (18) = [dp, dv, tilt, db_a, db_g, b_gps], P 18 x 18", out: "p, v, roll / pitch / yaw, b_a, b_g, P" },
-  { m: "Radar (each site)", color: "#c084fc", in: "the aircraft's echo", state: "-", out: "z_radar (4) per scan, with the site position" },
-  { m: "Tracker (IMM EKF)", color: "#f87171", in: "z_radar (4) of every radar, in time order. No IMU, no GPS", state: "two filters, each x = [p, v] (6), P 6 x 6; mu", out: "x = [p, v], P 6 x 6, mu_maneuver" },
-  { m: "Centralized fusion", color: "#e879f9", in: "predict with f_b, w_b; correct with z_gps (6) and z_radar (4), in time order", state: "the onboard filter's 18 error states, P 18 x 18", out: "p, v, roll / pitch / yaw, P" },
-  { m: "Track-to-track", color: "#b8763e", in: "onboard x = [p, v] with P 6 x 6; tracker x = [p, v] with P 6 x 6", state: "none (combines at each instant)", out: "x = [p, v], P 6 x 6" },
-  { m: "Covariance intersection", color: "#facc15", in: "same as track-to-track", state: "none", out: "x = [p, v], P 6 x 6, w" },
-  { m: "Prediction ahead", in: "x = [p, v] of any estimate at time t; tau", state: "-", out: "x(t + tau) = [p + v tau, v], compared with the truth at t + tau" },
+  { m: "IMU only (dead reckoning)", color: "#f59e0b", in: ["onboard measurement: f_b, w_b (100 Hz)", "starting p, v, attitude"], how: "integrates: w_b turns the attitude, f_b rotated to the map + gravity gives acceleration, twice integrated gives v and p. No correction ever.", state: "p, v, attitude (no uncertainty kept)", out: "p, v, roll / pitch / yaw (drifting)" },
+  { m: "GPS receiver", color: "#34d399", in: ["satellite signals"], how: "-", state: "-", out: "onboard measurement z_gps (6) at 5 Hz" },
+  { m: "Onboard IMU + GPS filter", color: "#fdba74", in: ["predict: onboard measurement f_b, w_b (100 Hz)", "update: onboard measurement z_gps (5 Hz)"], how: "Kalman filter: the IMU predicts, each GPS fix corrects in proportion to the two uncertainties.", state: "p, v, attitude, b_a, b_g, b_gps; error state dx (18), P 18 x 18", out: "onboard estimate: p, v, roll / pitch / yaw, b_a, b_g, P" },
+  { m: "Radar (each site)", color: "#c084fc", in: ["the aircraft's echo"], how: "-", state: "-", out: "ground measurement z_radar (4) per scan" },
+  { m: "Tracker (IMM EKF)", color: "#f87171", in: ["predict: constant-velocity model (no sensor)", "update: ground measurement z_radar of every radar"], how: "two Kalman filters (quiet, maneuver) corrected by each radar detection through the radar geometry, weighted by how well each predicted it.", state: "per model x = [p, v], P 6 x 6; mu", out: "ground estimate: x = [p, v], P 6 x 6, mu_maneuver" },
+  { m: "Centralized fusion", color: "#e879f9", in: ["predict: onboard measurement f_b, w_b", "update: onboard measurement z_gps", "update: ground measurement z_radar"], how: "one Kalman filter given every raw measurement once, in time order.", state: "the onboard filter's 18 error states, P 18 x 18", out: "fused estimate: p, v, roll / pitch / yaw, P" },
+  { m: "Track-to-track", color: "#b8763e", in: ["onboard estimate: x1 = [p, v], P1", "ground estimate: x2 = [p, v], P2"], how: "adds the information of both: P = (P1⁻¹ + P2⁻¹)⁻¹, x = P (P1⁻¹ x1 + P2⁻¹ x2). Each counts in full: right only if their errors are independent.", state: "none (combines at each instant)", out: "fused estimate: x = [p, v], P" },
+  { m: "Covariance intersection", color: "#facc15", in: ["onboard estimate: x1, P1", "ground estimate: x2, P2"], how: "blends the information: P⁻¹ = w P1⁻¹ + (1 - w) P2⁻¹, w chosen for the tightest position. Shares add up to one, so evidence is never counted twice.", state: "none", out: "fused estimate: x, P, w" },
+  { m: "Prediction ahead", in: ["any estimate: x = [p, v] at time t; tau"], how: "the constant-velocity state function, no measurement: p + v tau.", state: "-", out: "x(t + tau) = [p + v tau, v], dashed in the plots, compared with the truth at t + tau" },
 ];
 
 interface Place { m: string; color?: string; where: string; air: string; ground: string; link: string }
 const PLACES: Place[] = [
-  { m: "IMU only", color: "#f59e0b", where: "aircraft", air: "f_b, w_b", ground: "-", link: "nothing" },
-  { m: "Onboard IMU + GPS filter", color: "#fdba74", where: "aircraft", air: "f_b, w_b, z_gps", ground: "-", link: "nothing" },
-  { m: "Tracker", color: "#f87171", where: "ground station", air: "-", ground: "z_radar of every radar", link: "nothing" },
-  { m: "Centralized fusion", color: "#e879f9", where: "one place: aircraft or ground", air: "f_b, w_b, z_gps (raw)", ground: "z_radar (raw)", link: "all raw data of the other side: every radar detection up (4 numbers per detection), or the IMU stream down (6 numbers x 100 per second) plus GPS" },
-  { m: "Track-to-track", color: "#b8763e", where: "either side (or a third node)", air: "onboard estimate x, P", ground: "tracker estimate x, P", link: "one finished estimate: x (6) + P (21 unique numbers), e.g. once per second" },
-  { m: "Covariance intersection", color: "#facc15", where: "either side", air: "onboard estimate x, P", ground: "tracker estimate x, P", link: "same as track-to-track" },
+  { m: "IMU only", color: "#f59e0b", where: "aircraft", air: "onboard measurement f_b, w_b", ground: "-", link: "nothing" },
+  { m: "Onboard IMU + GPS filter", color: "#fdba74", where: "aircraft", air: "onboard measurement f_b, w_b, z_gps", ground: "-", link: "nothing" },
+  { m: "Tracker", color: "#f87171", where: "ground station", air: "-", ground: "ground measurement z_radar of every radar", link: "nothing" },
+  { m: "Centralized fusion", color: "#e879f9", where: "one place: aircraft or ground", air: "onboard measurement f_b, w_b, z_gps", ground: "ground measurement z_radar", link: "all raw data of the other side: every radar detection up (4 numbers per detection), or the IMU stream down (6 numbers x 100 per second) plus GPS" },
+  { m: "Track-to-track", color: "#b8763e", where: "either side (or a third node)", air: "onboard estimate x, P", ground: "ground estimate x, P", link: "one finished estimate: x (6) + P (21 unique numbers), e.g. once per second" },
+  { m: "Covariance intersection", color: "#facc15", where: "either side", air: "onboard estimate x, P", ground: "ground estimate x, P", link: "same as track-to-track" },
 ];
 
 export default function GuideSummary() {
@@ -56,14 +57,15 @@ export default function GuideSummary() {
         </tbody>
       </table>
       <h3>Summary: each method</h3>
-      <p className="muted small">Inputs = what one filter cycle consumes. State = what it remembers between cycles. Outputs = what the plots show.</p>
+      <p className="muted small"><b>Measurement</b> = raw sensor data. <b>Estimate</b> = a filter's output (x with its uncertainty P). <b>Onboard</b> = on the aircraft, <b>ground</b> = at the radar station. Inputs = what one cycle consumes; state = what it remembers between cycles.</p>
       <table className="io">
-        <thead><tr><th>Method</th><th>Inputs</th><th>State</th><th>Outputs</th></tr></thead>
+        <thead><tr><th>Method</th><th>Inputs</th><th>How it combines them</th><th>State</th><th>Outputs</th></tr></thead>
         <tbody>
           {ROWS.map((r) => (
             <tr key={r.m}>
               <td>{r.color && <span className="swatch" style={{ background: r.color }} />}{ab(r.m)}</td>
-              <td>{ab(r.in)}</td><td>{ab(r.state)}</td><td>{ab(r.out)}</td>
+              <td><ul className="in-list">{r.in.map((x) => <li key={x}>{ab(x)}</li>)}</ul></td>
+              <td>{ab(r.how)}</td><td>{ab(r.state)}</td><td>{ab(r.out)}</td>
             </tr>
           ))}
         </tbody>

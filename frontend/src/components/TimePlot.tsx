@@ -9,10 +9,17 @@ import Plot from "./Plot";
 
 export interface Layer { name: string; t: number[]; y: (number | null)[]; color: string; dash?: string; width?: number; mode?: "lines" | "markers"; size?: number; legend?: boolean }
 
-interface Props { title: string; unit: string; layers: Layer[]; duration: number; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
+interface Props {
+  title: string; unit: string; layers: Layer[]; duration: number; wrap360?: boolean; yRange?: [number, number]; log?: boolean;
+  /** extra shapes that move with the playback time (e.g. each filter's prediction ahead, dashed) */
+  ahead?: (t: number) => unknown[];
+}
 
-export default function TimePlot({ title, unit, layers, duration, wrap360, yRange, log }: Props) {
+export default function TimePlot({ title, unit, layers, duration, wrap360, yRange, log, ahead }: Props) {
   const div = useRef<HTMLDivElement | null>(null);
+  const aheadRef = useRef(ahead);
+  aheadRef.current = ahead;
+  const shapes = (t: number) => [cursor(t), shade(t, duration), ...(aheadRef.current?.(t) ?? [])];
   const data = useMemo(() => layers.map((l) => ({
     type: "scatter", mode: l.mode ?? "lines", name: l.name, x: l.t,
     // break the line at the 0/360 jump instead of drawing a vertical stroke
@@ -29,9 +36,9 @@ export default function TimePlot({ title, unit, layers, duration, wrap360, yRang
     legend: { orientation: "h", x: 0, y: 1.02, yanchor: "bottom", font: { size: 10 }, itemsizing: "constant" },
     xaxis: { title: { text: "time (s)", font: { size: 10 }, standoff: 2 }, range: [0, duration], gridcolor: "#1f2b3d" },
     yaxis: { title: { text: `${title} (${unit})`, font: { size: 10 } }, gridcolor: "#1f2b3d", ...(wrap360 ? { range: [0, 360], dtick: 90 } : {}), ...(yRange ? { range: yRange } : {}), ...(log ? { type: "log" } : {}) },
-    shapes: [cursor(clock.t), shade(clock.t, duration)],
+    shapes: shapes(clock.t),
     hovermode: "x",
-  }), [layers.length, title, unit, duration, wrap360, yRange?.[0], yRange?.[1], log]);
+  }), [layers.length, title, unit, duration, wrap360, yRange?.[0], yRange?.[1], log, ahead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let last = 0;
@@ -39,7 +46,7 @@ export default function TimePlot({ title, unit, layers, duration, wrap360, yRang
     const move = () => {
       const d = div.current as (HTMLDivElement & { _fullLayout?: unknown }) | null;
       if (!d?._fullLayout) return;
-      void Plotly.relayout(d, { shapes: [cursor(clock.t), shade(clock.t, duration)] });
+      void Plotly.relayout(d, { shapes: shapes(clock.t) } as Partial<Plotly.Layout>);
     };
     const un = clock.subscribe(() => {
       const now = performance.now();

@@ -7,7 +7,7 @@ import PlaybackBar from "../components/PlaybackBar";
 import TimePlot, { type Layer } from "../components/TimePlot";
 import Traj3D from "../components/Traj3D";
 import VehicleView from "../components/VehicleView";
-import { predError, useHorizon, type Est } from "../lib/predict";
+import { predError, useHorizon, usePredictShown, type Est } from "../lib/predict";
 import { COLORS as C, RADAR_COLORS, type Bottom, type Layers } from "../lib/layers";
 
 interface Panel { key: string; title: string; unit: string; layers: Layer[]; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
@@ -25,6 +25,25 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
   const gv = useMemo(() => <T,>(a: T[]) => a.filter((_, i) => g.valid[i]), [g]);
   const tk = res.tracker.track;
   const horizon = useHorizon();
+  const showAhead = usePredictShown();
+  /** estimates that carry position + velocity, i.e. can predict ahead (same colours as their curves) */
+  const predictors = useMemo(() => {
+    const out: { e: Est; color: string }[] = [];
+    if (layers.nav) out.push({ e: res.nav as Est, color: C.nav });
+    if (layers.track) out.push({ e: res.tracker.track as Est, color: C.track });
+    (["central", "t2t", "ci"] as const).forEach((k) => { if (layers[k]) out.push({ e: res.fusion[k] as Est, color: C[k] }); });
+    return out;
+  }, [layers, res]);
+  /** altitude plot: from the playback time, each estimate's constant-velocity prediction, dashed */
+  const altAhead = useMemo(() => (!showAhead || !predictors.length ? undefined : (t: number) => {
+    const i = Math.min(Math.round(t * res.meta.display_rate_hz), d.t.length - 1);
+    return predictors.flatMap(({ e, color }) => {
+      const z = e.z[i], vz = e.vz[i];
+      if (z == null || vz == null) return [];
+      return [{ type: "line", xref: "x", yref: "y", x0: t, y0: z, x1: t + horizon, y1: z + vz * horizon, line: { color, width: 2.2, dash: "dash" }, layer: "above" },
+        { type: "circle", xref: "x", yref: "y", xsizemode: "pixel", ysizemode: "pixel", xanchor: t + horizon, yanchor: z + vz * horizon, x0: -3, x1: 3, y0: -3, y1: 3, line: { color, width: 1.5 }, fillcolor: color }];
+    });
+  }), [showAhead, predictors, horizon, res.meta.display_rate_hz, d.t.length]);
   const rm = res.tracker.meas;
   const nR = res.tracker.sites.length;
   /** fused estimates that are switched on (Kalman Filter tab) */
@@ -220,8 +239,8 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
     <div className="monitor">
       <div className="mon-grid">
         {topLeft ?? <VehicleView truth={d} vehicle={res.meta.vehicle_spec} cruiseAlt={res.meta.cruise_alt_m} phases={res.meta.phases} />}
-        <Traj3D res={res} layers={layers} horizon={bottom === "prediction" ? horizon : null} />
-        <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} />
+        <Traj3D res={res} layers={layers} horizon={showAhead ? horizon : null} />
+        <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} ahead={altAhead} />
         {panels.map((p) => <TimePlot key={p.key} title={p.title} unit={p.unit} layers={p.layers} duration={dur} wrap360={p.wrap360} yRange={p.yRange} log={p.log} />)}
       </div>
       <PlaybackBar res={res} />

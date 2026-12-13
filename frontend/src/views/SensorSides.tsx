@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { ImuParam, Presets, RunResult, SensorConfig } from "../api";
 import { ab } from "../components/Abbr";
 import { mem } from "../lib/mem";
-import { predict, useHorizon } from "../lib/predict";
+import { predict, useHorizon, usePredictShown } from "../lib/predict";
 import { BOTTOM_LABEL, bottomOptions, COLORS, LAYER_LABEL, type Bottom, type LayerKey, type Layers } from "../lib/layers";
 
 /** A side-panel section that folds; open/closed is remembered for this page load. */
@@ -60,6 +60,8 @@ interface Props {
 export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: { keys: LayerKey[]; layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void }) {
   const opts = bottomOptions(layers);
   const horizon = useHorizon();
+  const shown = usePredictShown();
+  const canPredict = layers.nav || layers.track || layers.central || layers.t2t || layers.ci;
   return (
     <Collapse id="display" title="Display">
       {keys.map((k) => (
@@ -72,9 +74,14 @@ export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: {
         <span className="muted small">bottom row</span>
         <div className="seg small">{opts.map((o) => <button key={o} className={bottom === o ? "on" : ""} onClick={() => setBottom(o)}>{BOTTOM_LABEL[o]}</button>)}</div>
       </div>
+      {canPredict && (
+        <div className="row ahead-row">
+          <Switch label="show prediction ahead (dashed)" on={shown} set={predict.setShow} hint="each estimate's constant-velocity prediction from the playback time, in its own colour" />
+          <Num label="ahead (s)" value={horizon} step={1} min={0.1} set={predict.set} title="10 s = 10 radar scans at 1 Hz = 100 display samples" />
+        </div>
+      )}
       {bottom === "prediction" && (
         <>
-          <Num label="predict ahead (s)" value={horizon} step={1} min={0.1} set={predict.set} title="10 s = 10 radar scans at 1 Hz = 100 display samples" />
           <p className="hint">At every moment each filter predicts where the aircraft will be <b>{horizon} s</b> later using its own state function (position + velocity x time, the constant-velocity model), with no new measurement. Bottom row: the predicted altitude against the true altitude when that time comes, then the horizontal and vertical prediction errors against the truth, with a "no model" reference (assume it stays where it is). The 3D plot draws each prediction as a dashed line and the true position at that time as a hollow blue dot.</p>
         </>
       )}

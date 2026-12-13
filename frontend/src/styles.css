@@ -261,7 +261,7 @@ abbr.ab:hover::after {
 .guide table.io td:first-child { color: #e2e8f0; font-weight: 600; white-space: nowrap; }
 
 /* guide: chapters left, summary right */
-.guide.guide-2col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; padding: 0 24px; align-items: start; }
+.guide.guide-2col { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 28px; padding: 0 24px; align-items: start; }
 .guide.guide-2col article { max-width: none; margin: 0; padding: 24px 0 60px; }
 .guide-summary { position: sticky; top: 0; max-height: calc(100vh - 70px); overflow-y: auto; padding: 24px 4px 40px 0; font-size: 12.5px; line-height: 1.45; }
 .guide-summary h3 { color: #7dd3fc; font-size: 14px; margin: 0 0 8px; }
@@ -274,3 +274,6 @@ abbr.ab:hover::after {
 .guide-summary .swatch { margin-right: 6px; }
 @media (max-width: 1100px) { .guide.guide-2col { grid-template-columns: 1fr; } .guide-summary { position: static; max-height: none; } }
 .guide h4 { font-size: 13.5px; margin: 14px 0 4px; color: #e2e8f0; }
+.ahead-row { display: grid; grid-template-columns: 1fr 90px; gap: 10px; align-items: end; }
+.guide-summary .in-list { margin: 0; padding-left: 14px; }
+.guide-summary .in-list li { margin: 0 0 3px; }

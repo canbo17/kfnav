@@ -9,13 +9,19 @@ type N = (number | null)[];
 export interface Est { x: N; y: N; z: N; vx: N; vy: N; vz: N }
 
 let horizon = 10; // seconds (= 10 radar scans at 1 Hz, 100 display samples)
+let show = true; // draw each estimate's prediction ahead (dashed) at the playback time
+let version = 0;
 const subs = new Set<() => void>();
+const bump = () => { version++; subs.forEach((f) => f()); };
 export const predict = {
   get: () => horizon,
-  set: (h: number) => { horizon = Math.max(0.1, Math.min(h, 300)); subs.forEach((f) => f()); },
+  shown: () => show,
+  set: (h: number) => { horizon = Math.max(0.1, Math.min(h, 300)); bump(); },
+  setShow: (v: boolean) => { show = v; bump(); },
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
 };
 export const useHorizon = () => useSyncExternalStore(predict.subscribe, predict.get);
+export const usePredictShown = () => { useSyncExternalStore(predict.subscribe, () => version); return show; };
 
 /** horizontal / vertical error of the tau-ahead prediction, plotted at the time it comes true
  *  (t + tau), against the truth at that time. "hold" = no motion model: assume it stays put. */

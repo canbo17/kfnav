@@ -36,6 +36,9 @@ def presets() -> dict[str, Any]:
             "tracker_default": asdict(tracker.TrackerSpec())}
 
 
+MAX_RADARS = 6  # a UI limit (one colour each); the tracker itself takes any number
+
+
 def default_sites(route: flight.Route, max_range_m: float) -> list[tuple[float, float]]:
     """Radars beside the departure and the arrival (left of the track, offset ~20 % of the route,
     300 m .. 5 km); a third at the middle of the route when two cannot cover it. ENU (east, north).
@@ -138,8 +141,8 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     tspec = _spec(tracker.TrackerSpec, tcfg.get("tracker"), "tracker")
     if tcfg.get("radars"):
         rll = np.asarray(tcfg["radars"], dtype=float).reshape(-1, 2)
-        if len(rll) > 3:
-            raise ValueError("at most 3 radars")
+        if len(rll) > MAX_RADARS:
+            raise ValueError(f"at most {MAX_RADARS} radars")
         renu = frame.to_enu(rll[:, 0], rll[:, 1], 0.0)[:, :2]
     else:
         renu = np.asarray(default_sites(route, rspec.max_range_km * 1000.0))

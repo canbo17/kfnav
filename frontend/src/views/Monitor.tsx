@@ -49,7 +49,7 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
     };
     const it = res.imu.t;
     const sig = (k: "fx" | "fy" | "fz" | "wx" | "wy" | "wz"): Layer[] => [
-      { name: "measured", t: it, y: res.imu[k], color: C.meas, width: 1 },
+      { name: "IMU measured", t: it, y: res.imu[k], color: C.ins, width: 1 },
       { name: "true", t: it, y: res.imu[`${k}_true`], color: C.truth, width: 1.6 },
     ];
     const one = (y: number[], name = "truth"): Layer[] => [{ name, t: d.t, y, color: C.truth }];
@@ -135,10 +135,10 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
         !layers.ins && layers.track ? { key: "e3", title: "track error vs its own 3 sigma", unit: "m", log: true, layers: [
           { name: "horizontal error", t: d.t, y: tk.err_h.map((v) => (v == null ? null : Math.max(v, 0.01))), color: C.track, width: 1.2 },
           { name: "3 sigma (filter's claim)", t: d.t, y: tk.sig_h.map((v) => (v == null ? null : 3 * v)), color: "#e2e8f0", dash: "dash", width: 1.2 },
-        ] } : { key: "ea", title: "IMU-only attitude error", unit: "deg", layers: layers.ins ? [
+        ] } : { key: "ea", title: "IMU-only roll / pitch / yaw error", unit: "deg", layers: layers.ins ? [
           { name: "roll", t: d.t, y: ins.roll.map((v, i) => v - d.roll[i]), color: "#f472b6", width: 1.3 },
           { name: "pitch", t: d.t, y: ins.pitch.map((v, i) => v - d.pitch[i]), color: "#a78bfa", width: 1.3 },
-          { name: "yaw", t: d.t, y: ins.yaw.map((v, i) => wrap(v - d.yaw[i])), color: C.ins, width: 1.3 }] : [] },
+          { name: "yaw", t: d.t, y: ins.yaw.map((v, i) => wrap(v - d.yaw[i])), color: "#facc15", width: 1.3 }] : [] },
       ];
       default: return [
         { key: "roll", title: "roll", unit: "deg", layers: att("roll", "roll", "roll") },

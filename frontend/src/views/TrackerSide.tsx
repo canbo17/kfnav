@@ -3,7 +3,7 @@
  *  tuning, run statistics, display. skills.md 4.2. */
 import { RotateCcw, Trash2 } from "lucide-react";
 import type { RadarSpec, RunResult, SensorConfig, TrackerSpec } from "../api";
-import { RADAR_COLORS, type Bottom, type Layers } from "../lib/layers";
+import { MAX_RADARS, RADAR_COLORS, type Bottom, type Layers } from "../lib/layers";
 import { Collapse, DisplaySection, Noise, Num, Switch } from "./SensorSides";
 
 interface Props {
@@ -30,7 +30,7 @@ export default function TrackerPanel({ cfg, setCfg, res, layers, setLayers, bott
 
       <Collapse id="radars" title="Radar network (ground)" badge={<Noise on={tc.noise} />}>
         <p className="hint">Ground radars watch the aircraft from outside: no access to its IMU or GPS. Each measures range, azimuth, elevation and range rate (Doppler) at its scan rate.
-          On the map: <b>click</b> to add a radar (up to 3), <b>drag</b> to move one. Circles show the maximum range.</p>
+          On the map: <b>click</b> to add a radar (up to {MAX_RADARS}), <b>drag</b> to move one. Circles show the maximum range.</p>
         <Switch label="radar noise" on={tc.noise} set={(x) => set({ noise: x })} hint="off = perfect measurements (coverage and detection misses stay)" />
         {sites.map((s, i) => (
           <div className="row site-row" key={i}>

@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
 /** Tracker map (MapLibre 2D): radar sites with their maximum-range circles, the route, the true
  *  path, the radar measurements of the last minute, the EKF track and both vehicle positions,
- *  synced with the playback clock. Click to add a radar (up to 3), drag one to move it. */
+ *  synced with the playback clock. Click to add a radar (up to MAX_RADARS), drag one to move it. */
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Feature, FeatureCollection } from "geojson";
 import { useEffect, useRef } from "react";
 import type { RunResult } from "../api";
-import { COLORS, RADAR_COLORS, type Layers } from "../lib/layers";
+import { COLORS, MAX_RADARS, RADAR_COLORS, type Layers } from "../lib/layers";
 import { at, clock } from "../lib/playback";
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -140,7 +140,7 @@ export default function TrackerMap({ res, layers, onRadars }: Props) {
     });
     m.on("click", (e) => {
       const all = sitesLL();
-      if (all.length >= 3) return;
+      if (all.length >= MAX_RADARS) return;
       st.current.onRadars([...all, [+e.lngLat.lat.toFixed(5), +e.lngLat.lng.toFixed(5)]]);
     });
     map.current = m;

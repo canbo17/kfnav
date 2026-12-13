@@ -26,4 +26,6 @@ export function bottomOptions(l: Layers): Bottom[] {
   return o;
 }
 /** one colour per radar site */
-export const RADAR_COLORS = ["#c084fc", "#facc15", "#fb923c"];
+/** one colour per radar site (kept clear of truth blue, IMU orange, GPS green, track red) */
+export const RADAR_COLORS = ["#c084fc", "#facc15", "#f472b6", "#94a3b8", "#818cf8", "#fef3c7"];
+export const MAX_RADARS = RADAR_COLORS.length;

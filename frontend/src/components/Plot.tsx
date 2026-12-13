@@ -1,5 +1,4 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
-import { mem } from "../lib/mem";
 import Plotly from "plotly.js-dist-min";
 import { useEffect, useRef, useState } from "react";
 
@@ -35,10 +34,9 @@ export default function Plot({ data, layout, className, onClick, config, onRelay
   const el = useRef<HTMLDivElement>(null);
   const busy = useRef({ down: false, until: 0, pending: false, timer: 0 });
   const [zoomed, setZoomed] = useState(false);
-  const [legOff, setLegOff] = useState(() => mem.getItem("kfnav.plotlegend") === "1");
+  const legOff = false; // legends always shown (user preference)
   const latest = useRef({ data, layout, config, legOff });
   latest.current = { data, layout, config, legOff };
-  const hasLegend = layout?.showlegend === true || (layout?.showlegend !== false && data.length > 1);
   const clickRef = useRef(onClick);
   clickRef.current = onClick;
   const relayoutRef = useRef(onRelayout);
@@ -157,11 +155,6 @@ export default function Plot({ data, layout, className, onClick, config, onRelay
     <div className={`${className ?? "plot"} plot-wrap`}>
       <div ref={el} className="plot-inner" />
       {zoomed && <button className="plot-zoombtn" title="zoom back out to the full plot" onClick={(e) => { e.stopPropagation(); resetZoom(); }}>reset zoom</button>}
-      {hasLegend && (
-        <button className={`plot-legbtn ${legOff ? "off" : ""}`} title={legOff ? "show the legend" : "hide the legend (more room for the curves)"}
-          onClick={(e) => { e.stopPropagation(); const v = !legOff; setLegOff(v); mem.setItem("kfnav.plotlegend", v ? "1" : "0"); }}>
-          {legOff ? "+ legend" : "− legend"}</button>
-      )}
     </div>
   );
 }

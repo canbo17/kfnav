@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from kfnav import __version__
-from kfnav.core import attitude, flight, gps, imu, vehicles
+from kfnav.core import attitude, flight, gps, imu, radar, tracker, vehicles
 from kfnav.core.frames import LocalFrame
 
 # default missions per vehicle (lat, lon); Mojave desert, open terrain
@@ -31,7 +31,38 @@ def presets() -> dict[str, Any]:
             "phases": list(flight.PHASES),
             "imu_grades": [{"id": k, "label": lab, **asdict(g)}
                            for k, (lab, g) in imu.GRADES.items()],
-            "default_imu_grade": imu.DEFAULT_GRADE, "gps_default": asdict(gps.GpsSpec())}
+            "default_imu_grade": imu.DEFAULT_GRADE, "gps_default": asdict(gps.GpsSpec()),
+            "radar_default": asdict(radar.RadarSpec()),
+            "tracker_default": asdict(tracker.TrackerSpec())}
+
+
+def default_sites(route: flight.Route, max_range_m: float) -> list[tuple[float, float]]:
+    """Radars beside the departure and the arrival (left of the track, offset ~20 % of the route,
+    300 m .. 5 km); a third at the middle of the route when two cannot cover it. ENU (east, north).
+    """
+    off = min(max(0.2 * route.length, 300.0), 5000.0)
+    cum = np.r_[0.0, np.cumsum(route.leg_len)]
+
+    def beside(d: float) -> tuple[float, float]:
+        k = min(int(np.searchsorted(cum, d, side="right")) - 1, len(route.leg_len) - 1)
+        f = (d - cum[k]) / route.leg_len[k]
+        pt = route.xy[k] + f * (route.xy[k + 1] - route.xy[k])
+        left = route.leg_course[k] - np.pi / 2  # course is from North, clockwise
+        return float(pt[0] + off * np.sin(left)), float(pt[1] + off * np.cos(left))
+
+    stations = [0.0, route.length / 2, route.length] if route.length > 1.4 * max_range_m else [
+        0.0, route.length]
+    return [beside(d) for d in stations]
+
+
+def _spec(cls: Any, raw: dict[str, Any] | None, what: str) -> Any:
+    raw = dict(raw or {})
+    names = {f.name for f in fields(cls)}
+    bad = set(raw) - names
+    if bad:
+        raise ValueError(f"unknown {what} fields {sorted(bad)}")
+    base = cls()
+    return cls(**{k: type(getattr(base, k))(v) for k, v in raw.items()})
 
 
 def _route(cfg: dict[str, Any]) -> tuple[LocalFrame, flight.Route, np.ndarray]:
@@ -49,6 +80,16 @@ def _route(cfg: dict[str, Any]) -> tuple[LocalFrame, flight.Route, np.ndarray]:
 def _r(a: np.ndarray, nd: int) -> list[float | None]:
     """Rounded floats for JSON; NaN -> None (JSON null)."""
     return [None if x != x else round(float(x), nd) for x in a]
+
+
+def _nanrms(a: np.ndarray) -> float | None:
+    a = a[np.isfinite(a)]
+    return round(float(np.sqrt(np.mean(a**2))), 3) if len(a) else None
+
+
+def _nanmean(a: np.ndarray) -> float | None:
+    a = a[np.isfinite(a)]
+    return round(float(a.mean()), 3) if len(a) else None
 
 
 def run(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -91,9 +132,29 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     gspec = gps.GpsSpec(**{k: float(v) for k, v in gcfg.items()}, outages=outages)
     gd = gps.measure(tr.t, tr.pos, tr.vel, gspec, gnoise, seed * 1000 + 2)
 
+    # ---- external tracker: ground radar network + its own EKF
+    tcfg = cfg.get("tracker") or {}
+    rspec = _spec(radar.RadarSpec, tcfg.get("radar"), "radar")
+    tspec = _spec(tracker.TrackerSpec, tcfg.get("tracker"), "tracker")
+    if tcfg.get("radars"):
+        rll = np.asarray(tcfg["radars"], dtype=float).reshape(-1, 2)
+        if len(rll) > 3:
+            raise ValueError("at most 3 radars")
+        renu = frame.to_enu(rll[:, 0], rll[:, 1], 0.0)[:, :2]
+    else:
+        renu = np.asarray(default_sites(route, rspec.max_range_km * 1000.0))
+    mast = float(tcfg.get("mast_m", 10.0))
+    sites = [radar.Site((float(e), float(n), mast)) for e, n in renu]
+    rlat, rlon, _ = frame.to_geodetic(np.c_[renu, np.zeros(len(renu))])
+    tnoise = bool(tcfg.get("noise", True))
+    rm = radar.measure(tr.t, tr.pos, tr.vel, sites, rspec, tnoise, seed * 1000 + 3)
+
     disp = float(cfg.get("display_rate_hz", 10.0))
     step = max(1, round(rate / disp))
     sl = slice(0, None, step)
+    t_trk0 = time.perf_counter()
+    trk = tracker.run(tr.t[sl], rm, sites, rspec, tspec)
+    t_trk = time.perf_counter() - t_trk0
     lat, lon, _ = frame.to_geodetic(tr.pos[sl] * np.array([1.0, 1.0, 0.0]))
     p = tr.pos[sl]
     v = tr.vel[sl]
@@ -139,6 +200,41 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
         "roll": _r(deg(g_roll), 3),
         "err_h": _r(np.hypot(gerr[:, 0], gerr[:, 1]), 3), "err_v": _r(gerr[:, 2], 3),
     }
+    terr = trk.x[:, :3] - p
+    on = trk.status > 0
+    firm = trk.status == 1
+    t_roll, t_pitch, t_yaw = attitude.from_velocity(trk.t, np.nan_to_num(trk.x[:, 3:]), on)
+    sig_h = np.sqrt(trk.p_pos[:, 0, 0] + trk.p_pos[:, 1, 1])
+    zt, zm = rm.z_true, rm.z
+    track_out = {
+        "sites": [{"lat": float(a), "lon": float(b), "enu": [float(e), float(n), mast]}
+                  for a, b, (e, n) in zip(rlat, rlon, renu, strict=True)],
+        "meas": {
+            "t": _r(rm.t, 2), "rid": [int(i) for i in rm.rid],
+            "r": _r(zm[:, 0], 1), "az": _r(deg(zm[:, 1]) % 360.0, 3), "el": _r(deg(zm[:, 2]), 4),
+            "rdot": _r(zm[:, 3], 2),
+            "r_true": _r(zt[:, 0], 1), "az_true": _r(deg(zt[:, 1]) % 360.0, 3),
+            "el_true": _r(deg(zt[:, 2]), 4), "rdot_true": _r(zt[:, 3], 2),
+            "x": _r(rm.pos[:, 0], 1), "y": _r(rm.pos[:, 1], 1), "z": _r(rm.pos[:, 2], 1),
+        },
+        "track": {
+            "x": _r(trk.x[:, 0], 2), "y": _r(trk.x[:, 1], 2), "z": _r(trk.x[:, 2], 2),
+            "vx": _r(trk.x[:, 3], 3), "vy": _r(trk.x[:, 4], 3), "vz": _r(trk.x[:, 5], 3),
+            "sig_h": _r(sig_h, 2), "sig_v": _r(trk.sd[:, 2], 2),
+            "err_h": _r(np.hypot(terr[:, 0], terr[:, 1]), 2), "err_v": _r(terr[:, 2], 2),
+            "status": [int(x) for x in trk.status],
+            "roll": _r(deg(t_roll), 3), "pitch": _r(deg(t_pitch), 3),
+            "yaw": _r(deg(t_yaw) % 360.0, 3),
+        },
+        "stats": {
+            "measurements": len(rm.t), "scans_in_coverage": rm.scans,
+            "rms_h": _nanrms(np.hypot(terr[:, 0], terr[:, 1])[firm]),
+            "rms_v": _nanrms(terr[firm, 2]), "mean_nis": _nanmean(trk.nis),
+            "nis_dof": trk.nis_dof, "tracked_frac": round(float(firm.mean()), 4),
+            "coast_frac": round(float((trk.status == 2).mean()), 4),
+            "tracks_started": trk.starts,
+        },
+    }
     return {
         "meta": {
             "version": __version__, "vehicle": vid, "vehicle_spec": asdict(veh), "seed": seed,
@@ -148,9 +244,11 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
             "imu_grade": grade_id, "imu_spec": asdict(g),
             "imu_noise": bool(icfg.get("noise", True)),
             "gps_spec": {**asdict(gspec), "outages": [list(o) for o in gspec.outages]},
-            "gps_noise": gnoise,
+            "gps_noise": gnoise, "tracker_noise": tnoise,
+            "radar_spec": asdict(rspec), "tracker_spec": asdict(tspec),
             "notes": tr.notes, "phases": list(flight.PHASES),
             "timing_ms": {"truth": round(1000 * t_truth, 1), "imu": round(1000 * t_imu, 1),
+                          "tracker": round(1000 * t_trk, 1),
                           "total": round(1000 * (time.perf_counter() - t0), 1)},
         },
         "route": {"latlon": ll.tolist(), "enu": np.round(route.xy, 2).tolist()},
@@ -158,4 +256,5 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
         "imu": imu_out,
         "ins": ins,
         "gps": gps_out,
+        "tracker": track_out,
     }

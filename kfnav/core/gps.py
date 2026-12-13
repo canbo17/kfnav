@@ -17,7 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from kfnav.core.frames import F64, G0
+from kfnav.core.frames import F64
 
 
 @dataclass(frozen=True)
@@ -79,24 +79,7 @@ def measure(t: F64, pos: F64, vel: F64, spec: GpsSpec, noise: bool, seed: int) -
 
 def derived_attitude(d: GpsData, smooth_s: float = 1.0,
                      min_speed: float = 1.0) -> tuple[F64, F64, F64]:
-    """(roll, pitch, yaw) in radians from GPS velocity alone, NaN where too slow.
+    """(roll, pitch, yaw) from the GPS velocity alone (see attitude.from_velocity)."""
+    from kfnav.core.attitude import from_velocity
 
-    yaw = course over ground, pitch = climb angle, roll = coordinated-turn bank
-    atan(V * turn_rate / g), the turn rate from the course change smoothed over ``smooth_s``
-    (differencing amplifies noise, so this roll is noisy and lags slightly).
-    """
-    vh = np.hypot(d.vel[:, 0], d.vel[:, 1])
-    ok = vh > min_speed
-    course = np.arctan2(d.vel[:, 0], d.vel[:, 1])
-    pitch = np.arctan2(d.vel[:, 2], vh)
-    if len(d.t) < 3:
-        nan = np.full(len(d.t), np.nan)
-        return nan, np.where(ok, pitch, np.nan), np.where(ok, course, np.nan)
-    rate = np.gradient(np.unwrap(course), d.t)
-    n = max(1, round(smooth_s / float(d.t[1] - d.t[0])))
-    if n > 1:
-        rate = np.convolve(rate, np.ones(n) / n, mode="same")
-    roll = np.arctan(vh * rate / G0)
-    bad = ~ok | ~d.valid
-    return (np.where(bad, np.nan, roll), np.where(bad, np.nan, pitch),
-            np.where(bad, np.nan, course))
+    return from_velocity(d.t, d.vel, d.valid, smooth_s, min_speed)

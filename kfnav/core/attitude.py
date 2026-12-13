@@ -70,3 +70,27 @@ def body_rates(t: F64, roll: F64, pitch: F64, yaw: F64) -> F64:
     dp = np.gradient(pitch, t)
     dy = np.gradient(np.unwrap(yaw), t)
     return euler_rates_to_body(roll, pitch, dr, dp, dy)
+
+
+def from_velocity(t: F64, vel: F64, valid: np.ndarray, smooth_s: float = 1.0,
+                  min_speed: float = 1.0) -> tuple[F64, F64, F64]:
+    """(roll, pitch, yaw) in radians from a sampled velocity alone (GPS fixes, a radar track).
+
+    yaw = course over ground, pitch = climb angle, roll = coordinated-turn bank
+    atan(V * turn_rate / g), the turn rate from the course change smoothed over ``smooth_s``
+    (differencing amplifies noise, so this roll is noisy and lags slightly). NaN where invalid.
+    """
+    vh = np.hypot(vel[:, 0], vel[:, 1])
+    ok = (vh > min_speed) & valid & np.all(np.isfinite(vel), axis=1)
+    course = np.arctan2(vel[:, 0], vel[:, 1])
+    pitch = np.arctan2(vel[:, 2], vh)
+    roll = np.full(len(t), np.nan)
+    if ok.sum() >= 3:
+        tt, cc = t[ok], np.unwrap(course[ok])
+        rate = np.gradient(cc, tt)
+        n = max(1, round(smooth_s / float(np.median(np.diff(tt)))))
+        if n > 1:
+            rate = np.convolve(rate, np.ones(n) / n, mode="same")
+        roll[ok] = np.arctan(vh[ok] * rate / G0)
+    nan = np.nan
+    return roll, np.where(ok, pitch, nan), np.where(ok, course, nan)

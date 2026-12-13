@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
 
 from kfnav.core.frames import F64, G0
 
@@ -39,7 +40,7 @@ class GpsData:
     vel: F64
     pos_true: F64
     vel_true: F64
-    valid: F64  # bool mask: False inside outages
+    valid: NDArray[np.bool_]  # False inside outages
 
 
 def measure(t: F64, pos: F64, vel: F64, spec: GpsSpec, noise: bool, seed: int) -> GpsData:
@@ -92,7 +93,7 @@ def derived_attitude(d: GpsData, smooth_s: float = 1.0,
         nan = np.full(len(d.t), np.nan)
         return nan, np.where(ok, pitch, np.nan), np.where(ok, course, np.nan)
     rate = np.gradient(np.unwrap(course), d.t)
-    n = max(1, int(round(smooth_s / float(d.t[1] - d.t[0]))))
+    n = max(1, round(smooth_s / float(d.t[1] - d.t[0])))
     if n > 1:
         rate = np.convolve(rate, np.ones(n) / n, mode="same")
     roll = np.arctan(vh * rate / G0)

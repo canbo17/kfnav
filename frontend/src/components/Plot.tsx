@@ -111,6 +111,26 @@ export default function Plot({ data, layout, className, onClick, config, onRelay
     };
     d.addEventListener("mousedown", onDown);
     d.addEventListener("click", onNativeClick);
+    // mouse wheel over an axis zooms that axis only, around the pointer (2D plots); elsewhere the
+    // page scrolls as usual. Double-click or "reset zoom" restores the full view.
+    const onWheel = (ev: WheelEvent) => {
+      const fl = (d as unknown as { _fullLayout?: { _size?: { l: number; t: number; w: number; h: number }; xaxis?: { range: number[] }; yaxis?: { range: number[] } } })._fullLayout;
+      const sz = fl?._size;
+      if (!sz || !fl?.xaxis || !fl?.yaxis) return; // 3D scenes have no cartesian axes
+      const r = d.getBoundingClientRect();
+      const x = ev.clientX - r.left, y = ev.clientY - r.top;
+      const inX = x >= sz.l && x <= sz.l + sz.w, inY = y >= sz.t && y <= sz.t + sz.h;
+      const overY = x < sz.l && inY, overX = y > sz.t + sz.h && inX;
+      if (!overX && !overY) return;
+      ev.preventDefault();
+      const k = ev.deltaY > 0 ? 1.25 : 1 / 1.25;
+      const ax = overY ? fl.yaxis : fl.xaxis;
+      const [a, b] = ax.range;
+      const frac = overY ? 1 - (y - sz.t) / sz.h : (x - sz.l) / sz.w;
+      const v = a + frac * (b - a);
+      void Plotly.relayout(d, { [`${overY ? "yaxis" : "xaxis"}.range`]: [v - (v - a) * k, v + (b - v) * k] } as Partial<Plotly.Layout>);
+    };
+    d.addEventListener("wheel", onWheel, { passive: false });
     // plotly attaches .on after the first react
     const t = setTimeout(() => {
       d.on?.("plotly_click", handler);
@@ -132,6 +152,7 @@ export default function Plot({ data, layout, className, onClick, config, onRelay
     return () => {
       d.removeEventListener("mousedown", onDown);
       d.removeEventListener("click", onNativeClick);
+      d.removeEventListener("wheel", onWheel);
       clearTimeout(t);
       ro.disconnect();
       Plotly.purge(d);

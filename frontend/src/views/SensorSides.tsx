@@ -117,6 +117,14 @@ export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bott
           <span>RMS error vertical</span><b>{fmtM(res.nav.stats.rms_v ?? NaN)}</b>
           <span>mean NIS (ideal {res.nav.stats.nis_dof})</span><b>{(res.nav.stats.mean_nis ?? NaN).toFixed(2)}</b>
         </div>
+        <div className="sub-h">Filter tuning (what it assumes, not what the sensors do)</div>
+        <div className="ctl-grid">
+          <Num label="IMU noise x" value={cfg.nav.q_scale} step={0.5} min={0.01} set={(x) => setCfg({ ...cfg, nav: { ...cfg.nav, q_scale: x } })} title="process noise Q: how much the filter distrusts its own IMU prediction" />
+          <Num label="GPS noise x" value={cfg.nav.r_scale} step={0.5} min={0.01} set={(x) => setCfg({ ...cfg, nav: { ...cfg.nav, r_scale: x } })} title="measurement noise R: how much it distrusts each GPS fix" />
+        </div>
+        <Switch label="estimate sensor biases" on={cfg.nav.est_bias} set={(x) => setCfg({ ...cfg, nav: { ...cfg.nav, est_bias: x } })} hint="off: the gyro / accelerometer biases are never corrected" />
+        <Switch label="estimate GPS wander" on={cfg.nav.est_wander} set={(x) => setCfg({ ...cfg, nav: { ...cfg.nav, est_wander: x } })} hint="off: the slow GPS wander is treated as white noise" />
+        <p className="hint">Try: <b>GPS noise x 0.1</b> (trusts GPS too much: follows its noise, NIS explodes), <b>x 10</b> (smooth but slow to correct), <b>IMU noise x 0.01</b> (trusts the IMU too much: drifts away from GPS), <b>estimate sensor biases off</b> during a GPS outage (much faster drift), <b>GPS wander off</b> (the filter claims centimetres while it is metres off).</p>
         <p className="hint">Try a GPS outage (below): the filter coasts on the corrected IMU, its error and its own uncertainty grow slowly, and both snap back when GPS returns. Compare with the IMU-only curve.</p>
       </Collapse>
 

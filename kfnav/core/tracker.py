@@ -38,6 +38,7 @@ class TrackerSpec:
     sigma_maneuver: float = 4.0  # imm: turning / climbing model
     quiet_hold_s: float = 60.0  # imm: mean time in each mode (sets the switching chance)
     maneuver_hold_s: float = 10.0
+    r_scale: float = 1.0  # x the radar noise the tracker assumes (tuning, not the sensor)
     use_doppler: bool = True
     coast_s: float = 8.0  # "coasting" (predicting only) when the last update is older than this
     drop_s: float = 30.0  # the track is dropped after this long without a detection
@@ -49,7 +50,8 @@ class Track:
     t: F64  # grid
     x: F64  # (N, 6) state, NaN before the track starts
     sd: F64  # (N, 6) 1-sigma of each state component
-    p_pos: F64  # (N, 3, 3) position covariance (for ellipses / fusion)
+    p_pos: F64  # (N, 3, 3) position covariance
+    p_full: F64  # (N, 6, 6) position-velocity covariance (for fusion)
     status: NDArray[np.int64]  # 0 no track (not started / dropped), 1 tracking, 2 coasting
     nis: F64  # (M,) normalised innovation squared per measurement (NaN if not used)
     nis_dof: int
@@ -85,12 +87,14 @@ def run(grid: F64, meas: radar.RadarMeas, sites: list[radar.Site], rspec: radar.
     xs_out = np.full((n, 6), np.nan)
     sds = np.full((n, 6), np.nan)
     pp = np.full((n, 3, 3), np.nan)
+    pf = np.full((n, 6, 6), np.nan)
     mu_out = np.full(n, np.nan)
     status = np.zeros(n, dtype=np.int64)
     nis = np.full(len(meas.t), np.nan)
     rows = 4 if spec.use_doppler else 3
     r_mat = np.diag(np.array([rspec.sigma_r, rspec.sigma_az_mrad * 1e-3,
-                              rspec.sigma_el_mrad * 1e-3, rspec.sigma_rdot])[:rows] ** 2)
+                              rspec.sigma_el_mrad * 1e-3, rspec.sigma_rdot])[:rows] ** 2
+                   * spec.r_scale)
     s_arr = [np.asarray(s.enu, dtype=float) for s in sites]
 
     xm: list[F64] = []  # per-model state and covariance
@@ -190,6 +194,7 @@ def run(grid: F64, meas: radar.RadarMeas, sites: list[radar.Site], rspec: radar.
         xs_out[g] = xg
         sds[g] = np.sqrt(np.diag(pg))
         pp[g] = pg[:3, :3]
+        pf[g] = pg
         mu_out[g] = mu[1] if nm > 1 else 0.0
         status[g] = 1 if tg - t_upd <= spec.coast_s else 2
-    return Track(grid, xs_out, sds, pp, status, nis, rows, starts, mu_out)
+    return Track(grid, xs_out, sds, pp, pf, status, nis, rows, starts, mu_out)

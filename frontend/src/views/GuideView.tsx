@@ -1,25 +1,113 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
-/** Guide: plain-language GNC primer (skills.md Section 1). Grows with each build step. */
+/** Guide: plain-language GNC primer (skills.md Section 1), one collapsible chapter per topic.
+ *  Kept in step with each build step. */
+import { ChevronRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ab, GLOSSARY } from "../components/Abbr";
+import { mem } from "../lib/mem";
+
+function Chapter({ id, n, title, children }: { id: string; n: number | string; title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(() => mem.getItem(`kfnav.guide.${id}`) === "1");
+  const toggle = () => { const v = !open; setOpen(v); mem.setItem(`kfnav.guide.${id}`, v ? "1" : "0"); };
+  return (
+    <section className={`chapter ${open ? "open" : ""}`}>
+      <button className="chapter-head" onClick={toggle} aria-expanded={open}>
+        <ChevronRight size={16} className="fold-chev" /><span className="chapter-n">{n}</span><h3>{ab(title)}</h3>
+      </button>
+      {open && <div className="chapter-body">{ab(children)}</div>}
+    </section>
+  );
+}
+
 export default function GuideView() {
   return (
     <div className="guide">
       <article>
-        <h2>What this tool shows</h2>
-        <p><b>GNC</b> = Guidance (where should I go), Navigation (where am I), Control (make the vehicle follow the commands). This tool simulates guidance and control simply, to produce a realistic <b>truth</b> flight, and focuses on <b>navigation</b>: estimating the vehicle's state from imperfect sensors.</p>
-        <h3>1. Truth flight</h3>
-        <p>The vehicle is a 3DOF point mass: position and velocity in a local East-North-Up frame centred on the departure point. A simple guidance law follows the route legs (turning early so it can fly a turn of its minimum radius), climbs to cruise altitude, descends on a glide slope and lands. Roll, pitch and yaw are <b>derived</b> from the motion vectors instead of simulated with full 6DOF dynamics:</p>
-        <ul>
-          <li><b>yaw</b> (heading): direction of the velocity, clockwise from North;</li>
-          <li><b>pitch</b>: climb angle of the velocity (fixed-wing; no angle of attack assumed);</li>
-          <li><b>roll</b>: bank of a coordinated turn. To turn, the lift must tilt sideways: tan(roll) = speed x turn rate / g.</li>
-        </ul>
-        <p>A multirotor instead leans its thrust axis along its acceleration plus gravity, so it pitches nose-down to speed up and rolls into turns.</p>
-        <h3>2. IMU (next step)</h3>
-        <p>An IMU measures acceleration (accelerometer) and rotation rate (gyroscope) at a high rate. It does not measure position: integrating acceleration twice gives position, and every small error grows. A constant accelerometer bias b gives a position error of b t&sup2;/2: 0.01 m/s&sup2; for 10 minutes is 1.8 km.</p>
-        <h3>3. Radar ("Quality of State")</h3>
-        <p>A ground radar measures range, azimuth and elevation (and, from Doppler, the radial velocity) about once per second. Its errors do not grow with time, but it is noisy, slow, and can lose the target.</p>
-        <h3>4. Kalman filter</h3>
-        <p>The filter keeps an estimate of the state and of its uncertainty. Between radar measurements it <b>predicts</b> with the IMU (uncertainty grows); at each radar measurement it <b>updates</b>, weighting the measurement against the prediction by their uncertainties (uncertainty shrinks). The result follows the truth better than either sensor alone.</p>
+        <h2>Guide</h2>
+        <p className="muted">Click a chapter to open it. Dotted-underlined words show a short explanation on hover.</p>
+
+        <Chapter id="use" n={0} title="Using the tool">
+          <ol>
+            <li><b>Mission</b>: click the map to place stops, switch the click mode to move the departure (D) or arrival (A), pick a vehicle, press <b>Fly</b>. 2D / 3D toggles the terrain view.</li>
+            <li><b>Flight</b>: the truth flight and the aircraft's own sensors (IMU, GPS) with their noise switches, plus the onboard IMU + GPS Kalman filter.</li>
+            <li><b>Tracker</b>: the ground radar network watching the aircraft from outside, and its own tracking filter.</li>
+            <li><b>Kalman Filter</b>: the onboard estimate, the tracker estimate and three ways to fuse them, compared with the truth.</li>
+          </ol>
+          <p>Every tab has <b>Display</b> switches for the curves and a <b>bottom row</b> choice; the choices follow the curves that are on. Space bar plays / pauses; click a plot to jump to that time. Mouse wheel over a plot's <b>axis</b> zooms that axis only; double-click or "reset zoom" restores it. Colours stay the same everywhere: blue truth, orange IMU (light orange IMU + GPS), green GPS, red tracker.</p>
+        </Chapter>
+
+        <Chapter id="gnc" n={1} title="GNC in one page">
+          <p><b>Guidance</b>: where should I go (the route). <b>Navigation</b>: where am I, how fast, which way am I pointing (the state estimate). <b>Control</b>: move the control surfaces / motors so the vehicle follows the guidance. This tool simulates guidance and control simply, to produce a realistic <b>truth</b> flight, and focuses on navigation: estimating the state from imperfect sensors.</p>
+          <p>Every navigation system combines two kinds of sensor. <b>Dead-reckoning</b> sensors (the IMU) measure how the vehicle moves: smooth, fast, never jammed, but their errors pile up. <b>Fixing</b> sensors (GPS, radar) measure where it is: noisy and slow, but their errors do not grow. A Kalman filter blends the two.</p>
+          <p>Here the navigation is "open loop": the aircraft flies the truth path perfectly and the estimates are graded afterwards. In a real vehicle the estimate feeds guidance and control, so navigation errors change the flight path.</p>
+        </Chapter>
+
+        <Chapter id="truth" n={2} title="The truth flight">
+          <p>The vehicle is a 3DOF point mass: position and velocity in a local East-North-Up (ENU) frame centred on the departure point. A guidance law follows the route legs (turning early so it can fly a turn of its minimum radius), climbs to cruise altitude, descends on a glide slope and lands. Roll, pitch and yaw are <b>derived</b> from the motion instead of simulated with full 6DOF dynamics:</p>
+          <ul>
+            <li><b>yaw</b> (heading): direction of the velocity, clockwise from North;</li>
+            <li><b>pitch</b>: climb angle of the velocity (no angle of attack);</li>
+            <li><b>roll</b>: bank of a coordinated turn. To turn, the lift must tilt sideways: tan(roll) = speed x turn rate / g.</li>
+          </ul>
+          <p>A multirotor instead leans its thrust along its acceleration plus gravity: it pitches nose-down to speed up and rolls into turns.</p>
+        </Chapter>
+
+        <Chapter id="imu" n={3} title="IMU: the dead-reckoning sensor">
+          <p>Three accelerometers and three gyros fixed to the airframe ("strapdown"), sampled 100 times a second. Gyros measure rotation rate; integrating them keeps track of the attitude. Accelerometers measure <b>specific force</b>: acceleration minus gravity (in level flight they read 1 g up). Rotating that into the map frame, adding gravity back and integrating twice gives velocity and position: "IMU only" or <b>dead reckoning</b>.</p>
+          <p>Each sensor has three error types: white <b>noise</b> (random every sample), a <b>turn-on bias</b> (a constant offset different every power-up) and a slow <b>bias walk</b>. Integration turns them into growing errors: an accelerometer bias b gives b t²/2 of position error (5 mg is 90 m after one minute); a gyro bias tilts the computed attitude, and the tilt leaks gravity into the horizontal: error grows like t³. That is the orange "IMU only" curve running away. The grades (consumer to navigation) span four orders of magnitude in price and in drift.</p>
+        </Chapter>
+
+        <Chapter id="gps" n={4} title="GPS: the fixing sensor">
+          <p>Position and velocity a few times a second. The position error has two parts: fast white noise (about 1 m) and a slow <b>wander</b> (2-3 m that drifts over minutes: satellite geometry and the atmosphere change slowly). The velocity is much better (a few cm/s, from the Doppler shift of the satellite signals). Outages model jamming or masking.</p>
+          <p>GPS has no attitude, but the velocity gives some: yaw = course over ground, pitch = climb angle, roll from how fast the course turns (the coordinated-turn relation). These are the green dots on the attitude plots.</p>
+        </Chapter>
+
+        <Chapter id="kf" n={5} title="The Kalman filter idea">
+          <p>The filter carries two things: a best guess of the state, and its uncertainty (the <b>covariance</b> P: how wrong the guess might be, and how errors in different quantities go together). It alternates two steps:</p>
+          <ul>
+            <li><b>Predict</b>: move the guess forward with a model (here: the IMU). The uncertainty grows by the <b>process noise Q</b>: how much the model is trusted.</li>
+            <li><b>Update</b>: a measurement arrives. The difference between what was measured and what the guess predicted is the <b>innovation</b>. The guess moves toward the measurement by the <b>Kalman gain</b>, large when the guess is uncertain and the measurement good (small <b>measurement noise R</b>), small the other way round. The uncertainty shrinks.</li>
+          </ul>
+          <p>Tuning is choosing Q and R. Too little Q (or too much R): the filter trusts its model, is smooth but slow to follow, and eventually ignores the measurements. Too much Q (or too little R): it chases every noisy measurement. The <b>Extended</b> Kalman filter (EKF) does the same with nonlinear models, linearising them at the current guess.</p>
+        </Chapter>
+
+        <Chapter id="nav" n={6} title="The onboard IMU + GPS filter">
+          <p>The aircraft's own navigation (light orange). The IMU runs the prediction at 100 Hz; every GPS fix corrects it. Rather than estimating position directly it estimates the <b>errors</b> of the IMU solution (an "error-state" EKF), 18 of them: position (3), velocity (3), attitude tilt (3), accelerometer bias (3), gyro bias (3) and the GPS wander (3). After each fix the estimated errors are removed from the IMU solution and from every later IMU sample (closed loop).</p>
+          <p>The less obvious part: GPS never measures attitude or biases, yet the filter learns them, because a tilt or a bias leaves a characteristic pattern in how the GPS corrections grow between fixes. Heading is the hardest: it only shows up when the aircraft accelerates or turns.</p>
+          <p>Why the wander states: without them the filter treats the slow GPS wander as white noise, averages it away and claims centimetres while it is metres off (switch "estimate GPS wander" off to see it). During a GPS outage the filter coasts on the corrected IMU: its error and its own uncertainty grow slowly, and snap back when GPS returns.</p>
+          <p>Knobs (Flight tab): <b>IMU noise x</b> scales Q, <b>GPS noise x</b> scales R, and the two switches remove the bias or wander states.</p>
+        </Chapter>
+
+        <Chapter id="tracker" n={7} title="Radar and the tracker">
+          <p>A ground radar measures <b>range</b>, <b>azimuth</b>, <b>elevation</b> and <b>range rate</b> (Doppler: the speed toward or away from it, nothing sideways). The noise is in those native terms, so in metres it grows with distance: 2 mrad of angle noise is 20 m across the beam at 10 km. Coverage is limited by maximum range, minimum elevation and the horizon. Vertical is the weak axis: the aircraft is only a few degrees above the horizon, so elevation noise is large in metres and Doppler hardly sees vertical motion.</p>
+          <p>The tracker (red) sees only these measurements. Its EKF assumes nearly constant velocity and treats every maneuver as random acceleration. One fixed maneuver noise cannot suit straight flight (wants small: smooth) and turns (wants large: no lag), so the default is an <b>IMM</b>: a quiet and a maneuver filter run side by side, weighted by how well each predicted the latest measurement. A track starts from two detections, "coasts" (predicts only) when detections stop and is dropped after 30 s.</p>
+          <p>No radar measures the velocity vector: the tracker builds it from how the position moves between scans, plus the Doppler of each radar.</p>
+        </Chapter>
+
+        <Chapter id="consistency" n={8} title="Is the filter honest? NIS and NEES">
+          <p>A filter is <b>consistent</b> when its claimed uncertainty matches its real errors. Two checks:</p>
+          <ul>
+            <li><b>NIS</b> (normalised innovation squared): each measurement's surprise divided by the surprise the filter expected. Needs no truth, so real systems use it. Averages the number of measured values (radar 4, GPS 6).</li>
+            <li><b>NEES</b> (normalised estimation error squared): the true error divided by the filter's own uncertainty. Needs the truth, so only simulations have it. For a 3-value position it averages 3.</li>
+          </ul>
+          <p>Much larger than ideal: overconfident (too little Q, too little R, or a missing error state). Much smaller: too cautious. Errors that drift over minutes make one flight's average noisy (only a few independent samples); real studies average many runs (Monte Carlo): change the noise seed to see the spread.</p>
+        </Chapter>
+
+        <Chapter id="fusion" n={9} title="Fusion: one answer from two estimators">
+          <p>The aircraft (IMU + GPS) and the ground station (radar tracker) each have an estimate with its uncertainty. Three ways to combine them:</p>
+          <ul>
+            <li><b>Centralized</b> (magenta): one filter given every raw measurement, the IMU driving it, GPS fixes and each radar's range, angles and Doppler updating it. The best possible; the reference. With GPS off it is a GPS-denied INS aided by ground radar.</li>
+            <li><b>Track-to-track</b> (white): weight each finished estimate by the inverse of its uncertainty. Optimal only if their errors are independent. They are not quite (both describe the same aircraft, and each filter smooths over time), so it tends to claim more certainty than it has.</li>
+            <li><b>Covariance intersection</b> (grey): a blend that is safe whatever the unknown correlation; never overconfident, somewhat pessimistic.</li>
+          </ul>
+          <p>What to look for: with GPS the onboard estimate dominates (metres vs tens of metres). Jam the GPS (an outage on the Flight tab, or GPS off for the centralized filter) and the fused estimates hand over to the radars while the onboard one drifts.</p>
+        </Chapter>
+
+        <Chapter id="glossary" n="A" title="Glossary">
+          <dl className="gloss">
+            {Object.entries(GLOSSARY).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+        </Chapter>
       </article>
     </div>
   );

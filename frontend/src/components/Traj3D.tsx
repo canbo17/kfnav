@@ -45,6 +45,12 @@ export default function Traj3D({ res, layers }: { res: RunResult; layers: Layers
       out.push({ type: "scatter3d", mode: "lines", name: "track", x: kk(tk.x), y: kk(tk.y), z: kk(tk.z), connectgaps: false,
         line: { color: COLORS.track, width: 3 }, hovertemplate: "track<extra></extra>" });
     }
+    for (const key of ["central", "t2t", "ci"] as const) {
+      if (!layers[key]) continue;
+      const e = res.fusion[key];
+      const kk = (a: (number | null)[]) => a.slice(0, k + 1).map((v) => (v == null ? null : v / 1000));
+      out.push({ type: "scatter3d", mode: "lines", name: key, x: kk(e.x), y: kk(e.y), z: kk(e.z), line: { color: COLORS[key], width: 3 }, hovertemplate: `${key}<extra></extra>` });
+    }
     return out;
   }, [res, layers, k, t]);
   const data = useMemo((): unknown[] => ([

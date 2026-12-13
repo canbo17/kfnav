@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from kfnav import __version__
-from kfnav.core import attitude, flight, gps, imu, ins_gps, radar, tracker, vehicles
+from kfnav.core import attitude, flight, fusion, gps, imu, ins_gps, radar, tracker, vehicles
 from kfnav.core.frames import LocalFrame
 
 # default missions per vehicle (lat, lon); Mojave desert, open terrain
@@ -33,7 +33,8 @@ def presets() -> dict[str, Any]:
                            for k, (lab, g) in imu.GRADES.items()],
             "default_imu_grade": imu.DEFAULT_GRADE, "gps_default": asdict(gps.GpsSpec()),
             "radar_default": asdict(radar.RadarSpec()),
-            "tracker_default": asdict(tracker.TrackerSpec())}
+            "tracker_default": asdict(tracker.TrackerSpec()),
+            "nav_default": asdict(ins_gps.NavTuning())}
 
 
 MAX_RADARS = 6  # a UI limit (one colour each); the tracker itself takes any number
@@ -82,7 +83,12 @@ def _route(cfg: dict[str, Any]) -> tuple[LocalFrame, flight.Route, np.ndarray]:
 
 def _r(a: np.ndarray, nd: int) -> list[float | None]:
     """Rounded floats for JSON; NaN -> None (JSON null)."""
-    return [None if x != x else round(float(x), nd) for x in a]
+    a = np.round(np.asarray(a, dtype=float), nd)
+    out: list[float | None] = a.tolist()
+    bad = np.flatnonzero(~np.isfinite(a))
+    for i in bad:
+        out[i] = None
+    return out
 
 
 def _nanrms(a: np.ndarray) -> float | None:
@@ -135,10 +141,6 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     gspec = gps.GpsSpec(**{k: float(v) for k, v in gcfg.items()}, outages=outages)
     gd = gps.measure(tr.t, tr.pos, tr.vel, gspec, gnoise, seed * 1000 + 2)
 
-    # ---- onboard navigation filter: IMU corrected by GPS (15-state error-state EKF)
-    t_nav0 = time.perf_counter()
-    nav = ins_gps.run(im, g, gd, gspec, c_nb[0], tr.pos[0], tr.vel[0])
-    t_nav = time.perf_counter() - t_nav0
 
     # ---- external tracker: ground radar network + its own EKF
     tcfg = cfg.get("tracker") or {}
@@ -163,6 +165,32 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     t_trk0 = time.perf_counter()
     trk = tracker.run(tr.t[sl], rm, sites, rspec, tspec)
     t_trk = time.perf_counter() - t_trk0
+
+    # ---- onboard navigation filter: IMU corrected by GPS (error-state EKF)
+    tuning = _spec(ins_gps.NavTuning, cfg.get("nav"), "nav filter")
+    out_idx = np.arange(0, len(tr.t), step)
+    t_nav0 = time.perf_counter()
+    nav = ins_gps.run(im, g, gd, gspec, c_nb[0], tr.pos[0], tr.vel[0], tuning=tuning,
+                      out_idx=out_idx)
+    t_nav = time.perf_counter() - t_nav0
+
+    # ---- fusion (Kalman Filter tab): centralized filter + two ways to fuse finished estimates
+    fcfg = cfg.get("fusion") or {}
+    f_gps = bool(fcfg.get("gps", True))
+    f_radar = bool(fcfg.get("radar", True))
+    f_central = bool(fcfg.get("central", True))  # the UI asks for it on the Kalman Filter tab only
+    t_fus0 = time.perf_counter()
+    if (f_gps and not f_radar) or not f_central:
+        cen = nav  # the same filter
+    else:
+        cen = ins_gps.run(im, g, gd, gspec, c_nb[0], tr.pos[0], tr.vel[0], tuning=tuning,
+                          use_gps=f_gps, rm=rm if f_radar else None, sites=sites, rspec=rspec,
+                          use_doppler=tspec.use_doppler, out_idx=out_idx)
+    x_nav = np.c_[nav.pos[sl], nav.vel[sl]]
+    x_trk = trk.x
+    x_t2t, p_t2t = fusion.track_to_track(x_nav, nav.p_pv, x_trk, trk.p_full)
+    x_ci, p_ci, w_ci = fusion.covariance_intersection(x_nav, nav.p_pv, x_trk, trk.p_full)
+    t_fus = time.perf_counter() - t_fus0
     lat, lon, _ = frame.to_geodetic(tr.pos[sl] * np.array([1.0, 1.0, 0.0]))
     p = tr.pos[sl]
     v = tr.vel[sl]
@@ -233,6 +261,35 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
                                                     smooth_s=3.0)
     sig_h = np.sqrt(trk.p_pos[:, 0, 0] + trk.p_pos[:, 1, 1])
     zt, zm = rm.z_true, rm.z
+    truth6 = np.c_[p, tr.vel[sl]]
+
+    def est(x6: np.ndarray, p6: np.ndarray, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        e = x6 - truth6
+        sd6 = np.sqrt(np.maximum(np.diagonal(p6, axis1=1, axis2=2), 0.0))
+        ne = fusion.nees(e[:, :3], p6[:, :3, :3])
+        eh = np.hypot(e[:, 0], e[:, 1])
+        return {
+            "x": _r(x6[:, 0], 2), "y": _r(x6[:, 1], 2), "z": _r(x6[:, 2], 2),
+            "vx": _r(x6[:, 3], 3), "vy": _r(x6[:, 4], 3), "vz": _r(x6[:, 5], 3),
+            "err_h": _r(eh, 3), "err_v": _r(e[:, 2], 3),
+            "sig_h": _r(np.hypot(sd6[:, 0], sd6[:, 1]), 3), "sig_v": _r(sd6[:, 2], 3),
+            "nees": _r(ne, 3),
+            "stats": {"rms_h": _nanrms(eh), "rms_v": _nanrms(e[:, 2]),
+                      "rms_vel": _nanrms(np.linalg.norm(e[:, 3:], axis=1)),
+                      "mean_nees": _nanmean(ne), "nees_dof": 3},
+            **(extra or {}),
+        }
+
+    fusion_out = {
+        "config": {"gps": f_gps, "radar": f_radar, "central": f_central},
+        "onboard": est(x_nav, nav.p_pv),
+        "tracker": est(x_trk, trk.p_full),
+        "central": est(np.c_[cen.pos[sl], cen.vel[sl]], cen.p_pv,
+                       {"radar_nis_mean": _nanmean(cen.radar_nis),
+                        "gps_nis_mean": _nanmean(cen.nis)}),
+        "t2t": est(x_t2t, p_t2t),
+        "ci": est(x_ci, p_ci, {"w_onboard": _r(w_ci, 3)}),
+    }
     track_out = {
         "sites": [{"lat": float(a), "lon": float(b), "enu": [float(e), float(n), mast]}
                   for a, b, (e, n) in zip(rlat, rlon, renu, strict=True)],
@@ -279,6 +336,7 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
             "timing_ms": {"truth": round(1000 * t_truth, 1), "imu": round(1000 * t_imu, 1),
                           "nav": round(1000 * t_nav, 1),
                           "tracker": round(1000 * t_trk, 1),
+                          "fusion": round(1000 * t_fus, 1),
                           "total": round(1000 * (time.perf_counter() - t0), 1)},
         },
         "route": {"latlon": ll.tolist(), "enu": np.round(route.xy, 2).tolist()},
@@ -288,4 +346,5 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
         "nav": nav_out,
         "gps": gps_out,
         "tracker": track_out,
+        "fusion": fusion_out,
     }

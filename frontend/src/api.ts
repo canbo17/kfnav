@@ -23,8 +23,10 @@ export interface RadarSpec {
 }
 export interface TrackerSpec {
   model: "imm" | "cv"; sigma_a: number; sigma_quiet: number; sigma_maneuver: number; quiet_hold_s: number; maneuver_hold_s: number;
-  use_doppler: boolean; coast_s: number; drop_s: number; init_speed_sigma: number;
+  use_doppler: boolean; coast_s: number; drop_s: number; init_speed_sigma: number; r_scale: number;
 }
+export interface NavTuning { q_scale: number; r_scale: number; est_bias: boolean; est_wander: boolean }
+export interface FusionConfig { gps: boolean; radar: boolean; central?: boolean }
 export interface TrackerConfig {
   noise: boolean; radars: [number, number][] | null; // null = default sites from the route
   mast_m: number; radar: RadarSpec; tracker: TrackerSpec;
@@ -33,13 +35,15 @@ export interface Presets {
   version: string; vehicles: VehicleSpec[]; default_vehicle: string;
   missions: Record<string, [number, number][]>; phases: string[];
   imu_grades: ImuGrade[]; default_imu_grade: string; gps_default: GpsSpec;
-  radar_default: RadarSpec; tracker_default: TrackerSpec;
+  radar_default: RadarSpec; tracker_default: TrackerSpec; nav_default: NavTuning;
 }
 export interface SensorConfig {
   seed: number;
   imu: { noise: boolean; grade: string; overrides: Partial<Record<ImuParam, number>> };
   gps: { noise: boolean } & GpsSpec;
   tracker: TrackerConfig;
+  nav: NavTuning;
+  fusion: FusionConfig;
 }
 export interface RunConfig {
   vehicle: string;
@@ -51,6 +55,8 @@ export interface RunConfig {
   imu?: SensorConfig["imu"];
   gps?: SensorConfig["gps"];
   tracker?: TrackerConfig;
+  nav?: NavTuning;
+  fusion?: FusionConfig;
 }
 type N = (number | null)[];
 export interface ImuOut {
@@ -64,6 +70,13 @@ export interface NavOut {
   err_roll: number[]; err_pitch: number[]; err_yaw: number[]; sig_roll: number[]; sig_pitch: number[]; sig_yaw: number[];
   stats: { rms_h: number | null; rms_v: number | null; mean_nis: number | null; nis_dof: number };
 }
+export interface EstOut {
+  x: N; y: N; z: N; vx: N; vy: N; vz: N; err_h: N; err_v: N; sig_h: N; sig_v: N; nees: N;
+  stats: { rms_h: number | null; rms_v: number | null; rms_vel: number | null; mean_nees: number | null; nees_dof: number };
+  w_onboard?: N; radar_nis_mean?: number | null; gps_nis_mean?: number | null;
+}
+export type EstKey = "onboard" | "tracker" | "central" | "t2t" | "ci";
+export interface FusionOut extends Record<EstKey, EstOut> { config: Required<FusionConfig> }
 export interface GpsOut {
   t: number[]; valid: number[]; x: number[]; y: number[]; z: number[]; vx: number[]; vy: number[]; vz: number[];
   lat: number[]; lon: number[]; course: N; fpa: N; roll: N; err_h: number[]; err_v: number[];
@@ -105,6 +118,7 @@ export interface RunResult {
   nav: NavOut;
   gps: GpsOut;
   tracker: TrackerOut;
+  fusion: FusionOut;
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {

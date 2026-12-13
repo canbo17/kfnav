@@ -11,7 +11,7 @@ import Monitor from "./views/Monitor";
 import { FlightPanel } from "./views/SensorSides";
 import TrackerMap from "./components/TrackerMap";
 import TrackerPanel from "./views/TrackerSide";
-import { ComingSide } from "./views/SidePanels";
+import KfPanel from "./views/KfSide";
 
 type Tab = "mission" | "flight" | "tracker" | "kf" | "guide";
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
@@ -40,15 +40,17 @@ export default function App() {
   // each tab remembers its own layer switches
   const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
     flight: { ...NO_LAYERS, nav: true, gps: true }, tracker: { ...NO_LAYERS, radar: true, track: true },
-    kf: { ...NO_LAYERS, gps: true, track: true },
+    kf: { ...NO_LAYERS, nav: true, track: true, central: true, t2t: true },
   });
   const layers = layersBy[tab] ?? NO_LAYERS;
   const setLayers = (l: Layers) => setLayersBy({ ...layersBy, [tab]: l });
-  const [bottomBy, setBottomBy] = useState<Partial<Record<Tab, Bottom>>>({ tracker: "errors" });
+  const [bottomBy, setBottomBy] = useState<Partial<Record<Tab, Bottom>>>({ tracker: "errors", kf: "errors" });
   // the choice falls back to attitude when its layer is switched off
   const bottom: Bottom = (() => { const b = bottomBy[tab] ?? "attitude"; return bottomOptions(layers).includes(b) ? b : "attitude"; })();
   const setBottom = (b: Bottom) => setBottomBy({ ...bottomBy, [tab]: b });
   const seq = useRef(0);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
 
   /** mode "fly": new flight from the Mission tab; "sensors": same flight, new sensor settings
    *  (keeps the playback time and play state) */
@@ -56,7 +58,8 @@ export default function App() {
     const my = ++seq.current;
     setBusy(true); setError(null);
     try {
-      const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps, tracker: s.tracker });
+      const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps, tracker: s.tracker, nav: s.nav,
+        fusion: { ...s.fusion, central: tabRef.current === "kf" } }); // the extra filter only where it is shown
       if (my !== seq.current) return; // a newer request superseded this one
       if (mode !== "sensors") clock.pause();
       setRes(r);
@@ -71,7 +74,8 @@ export default function App() {
       setPresets(p);
       const m = { vehicle: p.default_vehicle, route: p.missions[p.default_vehicle], overrides: {} };
       const s: SensorConfig = { seed: 1, imu: { noise: true, grade: p.default_imu_grade, overrides: {} }, gps: { noise: true, ...p.gps_default },
-        tracker: { noise: true, radars: null, mast_m: 10, radar: p.radar_default, tracker: p.tracker_default } };
+        tracker: { noise: true, radars: null, mast_m: 10, radar: p.radar_default, tracker: p.tracker_default },
+        nav: p.nav_default, fusion: { gps: true, radar: true } };
       setMission(m); setSensors(s);
       void run(m, s, "init");
     }).catch(() => setOffline(true));
@@ -85,6 +89,11 @@ export default function App() {
     const id = window.setTimeout(() => void run(mission, sensors, "sensors"), 250);
     return () => clearTimeout(id);
   }, [sensors]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the centralized filter is only computed for the Kalman Filter tab: fetch it on arrival
+  useEffect(() => {
+    if (tab === "kf" && res && !res.fusion.config.central && mission && sensors) void run(mission, sensors, "sensors");
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -100,7 +109,7 @@ export default function App() {
     switch (tab) {
       case "flight": return <FlightPanel presets={presets} cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
       case "tracker": return <TrackerPanel cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
-      case "kf": return <ComingSide step={4} title="Kalman filter and fusion" items={["onboard navigation: error-state EKF, IMU predict + GPS update", "tracker estimate (from the Tracker tab)", "fusion: centralized / track-to-track / covariance intersection", "aiding switches (GPS, tracker), raw vs track input", "errors with +/-3 sigma, RMSE table, NEES / NIS consistency"]} />;
+      case "kf": return <KfPanel cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
       default: return null;
     }
   })();

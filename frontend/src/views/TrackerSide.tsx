@@ -87,6 +87,7 @@ export default function TrackerPanel({ cfg, setCfg, res, layers, setLayers, bott
         )}
         <div className="ctl-grid">
           <Num label="drop track after s" value={tc.tracker.drop_s} step={5} set={(x) => setT({ drop_s: x })} />
+          <Num label="radar noise x" value={tc.tracker.r_scale} step={0.5} min={0.01} set={(x) => setT({ r_scale: x })} title="the radar noise the tracker assumes (not the real noise): below 1 overconfident, above 1 cautious" />
         </div>
         <Switch label="use Doppler" on={tc.tracker.use_doppler} set={(x) => setT({ use_doppler: x })} hint="range rate measures velocity along the line of sight directly" />
         <p className="hint">Vertical is the weak axis: ground radars see the aircraft only a few degrees above the horizon, so elevation noise is large in metres and Doppler hardly sees vertical motion. Raise a radar's view (closer to the route) to improve it.</p>

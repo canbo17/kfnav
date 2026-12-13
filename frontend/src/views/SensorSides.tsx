@@ -24,7 +24,7 @@ function Num({ label, value, set, step = 1, min = 0, title }: { label: string; v
 export function LayerBox({ layers, setLayers, bottom, setBottom, options }: {
   layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void; options: Bottom[];
 }) {
-  const names: Record<Bottom, string> = { attitude: "attitude", accel: "accel", gyro: "gyro", errors: "errors" };
+  const names: Record<Bottom, string> = { attitude: "attitude", rates: "body rates", motion: "speed & load", accel: "accel", gyro: "gyro", errors: "errors" };
   return (
     <section>
       <h4>Show</h4>
@@ -127,8 +127,12 @@ export function GpsSide({ cfg, setCfg, res }: { cfg: SensorConfig; setCfg: (c: S
           <span>fixes</span><b>{valid.length} of {res.gps.t.length}</b>
           <span>RMS horizontal error</span><b>{rms(valid).toFixed(2)} m</b>
         </div>
-        <p className="hint">Green dots on the yaw and pitch plots: course and climb angle computed from the GPS velocity. GPS gives no roll.</p>
+        <p className="hint">Green dots on the roll, pitch and yaw plots: attitude derived from the GPS velocity alone. Yaw = course over ground, pitch = climb angle, roll = coordinated-turn bank from how fast the course changes (noisier: it differentiates the velocity).</p>
       </section>
     </>
   );
+}
+
+export function ErrHint() {
+  return <p className="hint">Bottom row <b>errors</b>: position errors of every source on the same logarithmic scale (each grid line is 10x), so metres and kilometres fit on one plot. Switch a layer on to add its curve.</p>;
 }

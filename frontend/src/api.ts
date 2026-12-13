@@ -45,7 +45,7 @@ export interface ImuOut {
 export interface InsOut { x: number[]; y: number[]; z: number[]; roll: number[]; pitch: number[]; yaw: number[]; err_h: number[]; err_v: number[] }
 export interface GpsOut {
   t: number[]; valid: number[]; x: number[]; y: number[]; z: number[]; vx: number[]; vy: number[]; vz: number[];
-  lat: number[]; lon: number[]; course: N; fpa: N; err_h: number[]; err_v: number[];
+  lat: number[]; lon: number[]; course: N; fpa: N; roll: N; err_h: number[]; err_v: number[];
 }
 export interface Truth {
   t: number[]; x: number[]; y: number[]; z: number[];

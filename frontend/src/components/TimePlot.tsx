@@ -13,11 +13,11 @@ interface Props { title: string; unit: string; layers: Layer[]; duration: number
 export default function TimePlot({ title, unit, layers, duration, wrap360, yRange, log }: Props) {
   const div = useRef<HTMLDivElement | null>(null);
   const data = useMemo(() => layers.map((l) => ({
-    type: "scattergl", mode: l.mode ?? "lines", name: l.name, x: l.t,
+    type: "scatter", mode: l.mode ?? "lines", name: l.name, x: l.t,
     // break the line at the 0/360 jump instead of drawing a vertical stroke
     y: wrap360 ? l.y.map((v, i) => (v != null && i > 0 && l.y[i - 1] != null && Math.abs(v - (l.y[i - 1] as number)) > 180 ? null : v)) : l.y,
     line: { color: l.color, width: l.width ?? 1.6, dash: l.dash ?? "solid" },
-    marker: { color: l.color, size: l.size ?? 4 },
+    marker: { color: l.color, size: l.size ?? 4, opacity: l.mode === "markers" ? 0.55 : 1 },
     hovertemplate: `%{y:.2f} ${unit}<extra>${l.name}</extra>`,
   })), [layers, unit, wrap360]);
   const layout = useMemo(() => ({

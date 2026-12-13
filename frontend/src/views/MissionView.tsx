@@ -3,7 +3,8 @@
 import { Plane, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { Presets, RunResult } from "../api";
-import MissionMap, { type ClickMode } from "../components/MissionMap";
+import MissionMap, { type ClickMode, type MapDim } from "../components/MissionMap";
+import PlaybackBar from "../components/PlaybackBar";
 
 export interface Mission {
   vehicle: string;
@@ -22,7 +23,8 @@ interface Props {
 }
 
 export default function MissionView({ presets, mission, setMission, res, busy, error, onFly }: Props) {
-  const [mode, setMode] = useState<ClickMode>("waypoint");
+  const [mode, setMode] = useState<ClickMode>("stop");
+  const [dim, setDim] = useState<MapDim>(() => (new URLSearchParams(location.search).get("map") === "3d" ? "3d" : "2d"));
   const [fitKey, setFitKey] = useState(mission.vehicle);
   const spec = presets.vehicles.find((v) => v.id === mission.vehicle)!;
   const val = (k: "cruise_alt" | "cruise_speed") => mission.overrides[k] ?? spec[k];
@@ -53,19 +55,19 @@ export default function MissionView({ presets, mission, setMission, res, busy, e
           <div className="row">
             <span className="muted small">map click sets</span>
             <div className="seg small">
-              {(["waypoint", "departure", "destination"] as ClickMode[]).map((m) => <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m}</button>)}
+              {(["stop", "departure", "arrival"] as ClickMode[]).map((m) => <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m}</button>)}
             </div>
           </div>
           <div className="wp-list">
             {r.map(([la, lo], i) => {
-              const kind = i === 0 ? "D" : i === r.length - 1 ? "A" : String(i);
+              const kind = i === 0 ? "D" : i === r.length - 1 ? "A" : `S${i}`;
               return (
                 <div className="wp" key={i}>
                   <span className={`mk mk-${i === 0 ? "dep" : i === r.length - 1 ? "dst" : "wp"} inline`}>{kind}</span>
                   <input type="number" step={0.001} value={la} title="latitude (deg)" onChange={(e) => { const q = [...r]; q[i] = [Number(e.target.value), lo]; setRoute(q); }} />
                   <input type="number" step={0.001} value={lo} title="longitude (deg)" onChange={(e) => { const q = [...r]; q[i] = [la, Number(e.target.value)]; setRoute(q); }} />
                   {i > 0 && i < r.length - 1
-                    ? <button className="icon-btn" title="remove this waypoint" onClick={() => setRoute(r.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
+                    ? <button className="icon-btn" title="remove this stop" onClick={() => setRoute(r.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
                     : <span style={{ width: 28 }} />}
                 </div>
               );
@@ -75,7 +77,7 @@ export default function MissionView({ presets, mission, setMission, res, busy, e
             <button className="btn small ghost" onClick={() => { setRoute(presets.missions[mission.vehicle]); setFitKey(String(Date.now())); }}><RotateCcw size={13} /> default route</button>
             <button className="btn small ghost" onClick={() => setFitKey(String(Date.now()))}>zoom to route</button>
           </div>
-          <p className="hint">D = departure, A = arrival. Click the map to add a waypoint before the arrival; drag any marker to move it.</p>
+          <p className="hint">D = departure, S1, S2 ... = stops the route passes over (in order), A = arrival. Click the map to add a stop before the arrival; drag any marker to move it.</p>
         </section>
         <section>
           <button className="btn primary wide" disabled={busy} onClick={onFly}><Plane size={15} /> {busy ? "Computing..." : "Fly"}</button>
@@ -93,8 +95,17 @@ export default function MissionView({ presets, mission, setMission, res, busy, e
           {res?.meta.notes.map((n) => <p key={n} className="warn-text">{n}</p>)}
         </section>
       </aside>
-      <main className="map-main">
-        <MissionMap route={r} flown={fresh ? res.truth : null} mode={mode} onChange={setRoute} fitKey={fitKey} />
+      <main className="map-col">
+        <div className="map-main">
+          <MissionMap route={r} flown={fresh ? res.truth : null} mode={mode} onChange={setRoute} fitKey={fitKey} dim={dim} />
+          <div className="map-tools">
+            <div className="seg small">
+              <button className={dim === "2d" ? "on" : ""} onClick={() => setDim("2d")} title="flat map, north up">2D</button>
+              <button className={dim === "3d" ? "on" : ""} onClick={() => setDim("3d")} title="terrain and the flight path at altitude; right-drag (or ctrl-drag) to tilt / rotate">3D</button>
+            </div>
+          </div>
+        </div>
+        {res && fresh && <PlaybackBar res={res} />}
       </main>
     </div>
   );

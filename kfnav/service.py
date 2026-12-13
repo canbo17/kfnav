@@ -128,16 +128,15 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     }
     gerr = gd.pos - gd.pos_true
     glat, glon, _ = frame.to_geodetic(gd.pos * np.array([1.0, 1.0, 0.0]))
-    gvh = np.hypot(gd.vel[:, 0], gd.vel[:, 1])
+    g_roll, g_pitch, g_yaw = gps.derived_attitude(gd)
     gps_out = {
         "t": _r(gd.t, 2), "valid": [int(x) for x in gd.valid],
         "x": _r(gd.pos[:, 0], 2), "y": _r(gd.pos[:, 1], 2), "z": _r(gd.pos[:, 2], 2),
         "vx": _r(gd.vel[:, 0], 3), "vy": _r(gd.vel[:, 1], 3), "vz": _r(gd.vel[:, 2], 3),
         "lat": _r(glat, 7), "lon": _r(glon, 7),
-        # course over ground and flight-path angle from the GPS velocity (undefined when slow)
-        "course": _r(np.where(gvh > 1.0, deg(np.arctan2(gd.vel[:, 0], gd.vel[:, 1])) % 360.0,
-                              np.nan), 3),
-        "fpa": _r(np.where(gvh > 1.0, deg(np.arctan2(gd.vel[:, 2], gvh)), np.nan), 3),
+        # attitude derived from the GPS velocity alone (course, climb angle, turn bank)
+        "course": _r(deg(g_yaw) % 360.0, 3), "fpa": _r(deg(g_pitch), 3),
+        "roll": _r(deg(g_roll), 3),
         "err_h": _r(np.hypot(gerr[:, 0], gerr[:, 1]), 3), "err_v": _r(gerr[:, 2], 3),
     }
     return {

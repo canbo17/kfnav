@@ -8,7 +8,7 @@ import { clock } from "./lib/playback";
 import GuideView from "./views/GuideView";
 import MissionView, { type Mission } from "./views/MissionView";
 import Monitor from "./views/Monitor";
-import { GpsSide, ImuSide, LayerBox } from "./views/SensorSides";
+import { ErrHint, GpsSide, ImuSide, LayerBox } from "./views/SensorSides";
 import { ComingSide, FlightSide } from "./views/SidePanels";
 
 type Tab = "mission" | "flight" | "imu" | "gps" | "radar" | "kf" | "guide";
@@ -36,7 +36,7 @@ export default function App() {
   const [sensors, setSensors] = useState<SensorConfig | null>(null);
   // each tab remembers its own layer switches
   const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
-    flight: { truth: true, ins: false, gps: false }, imu: { truth: true, ins: true, gps: false },
+    flight: { truth: true, ins: false, gps: false }, imu: { truth: true, ins: true, gps: true },
     gps: { truth: true, ins: false, gps: true }, radar: { truth: true, ins: false, gps: false },
     kf: { truth: true, ins: false, gps: true },
   });
@@ -53,11 +53,11 @@ export default function App() {
     try {
       const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps });
       if (my !== seq.current) return; // a newer request superseded this one
-      const playing = clock.playing;
       if (mode !== "sensors") clock.pause();
       setRes(r);
       clock.load(r.meta.duration_s, mode === "sensors");
-      if (mode === "fly") { setTab("flight"); clock.play(); } else if (playing && mode === "sensors") clock.play();
+      // Fly stays on the Mission map: the vehicle marker flies the route (a sensor re-run keeps playing)
+      if (mode === "fly") clock.play();
     } catch (e) { if (my === seq.current) setError((e as Error).message); } finally { if (my === seq.current) setBusy(false); }
   }, [setTab]);
 
@@ -93,9 +93,9 @@ export default function App() {
     if (!res || !presets || !sensors) return null;
     const box = (opts: Bottom[]) => <LayerBox layers={layers} setLayers={setLayers} bottom={bottom[tab] ?? "attitude"} setBottom={(b) => setBottom({ ...bottom, [tab]: b })} options={opts} />;
     switch (tab) {
-      case "flight": return <><FlightSide res={res} />{box(["attitude"])}</>;
-      case "imu": return <><ImuSide presets={presets} cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "accel", "gyro", "errors"])}</>;
-      case "gps": return <><GpsSide cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "errors"])}</>;
+      case "flight": return <><FlightSide res={res} />{box(["attitude", "rates", "motion"])}</>;
+      case "imu": return <><ImuSide presets={presets} cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "accel", "gyro", "errors"])}<ErrHint /></>;
+      case "gps": return <><GpsSide cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "errors"])}<ErrHint /></>;
       case "radar": return <ComingSide step={3} title="Radar (Quality of State)" items={["radar site on the map, rate (default 1 Hz)", "radar noise on / off; range, azimuth, elevation, range-rate sigmas", "coverage: max range, min elevation, horizon, dropouts, outage windows", "panels: range / az / el / range-rate truth vs measured", "measurement points with their quality ellipses in 3D"]} />;
       case "kf": return <ComingSide step={4} title="Kalman filter" items={["F1 radar-only KF (constant velocity)", "F2 IMU-driven KF + radar (with accelerometer bias)", "F3 EKF on raw radar range / angles (step 5)", "tuning: Q, R, P0 scale knobs", "error vs time with +/-3 sigma, RMSE table, NIS / NEES consistency"]} />;
       default: return null;

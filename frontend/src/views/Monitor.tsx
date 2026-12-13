@@ -29,11 +29,11 @@ export default function Monitor({ res, layers, bottom }: { res: RunResult; layer
   }, [d, ins, g, gt, gv, layers]);
 
   const panels: Panel[] = useMemo(() => {
-    const att = (k: "roll" | "pitch" | "yaw", gk?: "course" | "fpa"): Layer[] => {
+    const att = (k: "roll" | "pitch" | "yaw", gk: "roll" | "fpa" | "course"): Layer[] => {
       const L: Layer[] = [];
       if (layers.truth) L.push({ name: "truth", t: d.t, y: d[k], color: C.truth });
       if (layers.ins) L.push({ name: "IMU only (gyro)", t: d.t, y: ins[k], color: C.ins, width: 1.3 });
-      if (layers.gps && gk) L.push({ name: gk === "course" ? "GPS course" : "GPS climb angle", t: gt, y: gv(g[gk]), color: C.gps, mode: "markers", size: 3 });
+      if (layers.gps) L.push({ name: "from GPS velocity", t: gt, y: gv(g[gk]), color: C.gps, mode: "markers", size: 3 });
       return L;
     };
     const it = res.imu.t;
@@ -41,7 +41,27 @@ export default function Monitor({ res, layers, bottom }: { res: RunResult; layer
       { name: "measured", t: it, y: res.imu[k], color: C.meas, width: 1 },
       { name: "true", t: it, y: res.imu[`${k}_true`], color: C.truth, width: 1.6 },
     ];
+    const one = (y: number[], name = "truth"): Layer[] => [{ name, t: d.t, y, color: C.truth }];
+    // errors: same quantity, same log scale for every source, so they can be compared directly
+    const pos = (k: "err_h" | "err_v"): Layer[] => {
+      const L: Layer[] = [];
+      if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.ins });
+      if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g[k]).map((v) => Math.max(Math.abs(v), 0.01)), color: C.gps, width: 1 });
+      return L;
+    };
+    const wrap = (e: number) => (e > 180 ? e - 360 : e < -180 ? e + 360 : e);
     switch (bottom) {
+      case "rates": return [
+        { key: "p", title: "roll rate p", unit: "deg/s", layers: one(d.p) },
+        { key: "q", title: "pitch rate q", unit: "deg/s", layers: one(d.q) },
+        { key: "r", title: "yaw rate r", unit: "deg/s", layers: one(d.r) },
+      ];
+      case "motion": return [
+        { key: "spd", title: "speed", unit: "m/s", layers: one(d.speed) },
+        { key: "vz", title: "climb rate", unit: "m/s", layers: one(d.vz) },
+        // load factor = |specific force| / g (1 in level flight, 1/cos(bank) in a level turn)
+        { key: "n", title: "load factor", unit: "g", layers: one(d.ax.map((ax, i) => Math.hypot(ax, d.ay[i], d.az[i] + 9.80665) / 9.80665)) },
+      ];
       case "accel": return [
         { key: "fx", title: "accel x (forward)", unit: "m/s²", layers: sig("fx") },
         { key: "fy", title: "accel y (right)", unit: "m/s²", layers: sig("fy") },
@@ -53,17 +73,15 @@ export default function Monitor({ res, layers, bottom }: { res: RunResult; layer
         { key: "wz", title: "gyro z (yaw rate)", unit: "deg/s", layers: sig("wz") },
       ];
       case "errors": return [
-        { key: "inse", title: "IMU-only position error", unit: "m", log: true, layers: [
-          { name: "horizontal", t: d.t, y: ins.err_h.map((v) => Math.max(v, 0.01)), color: C.ins },
-          { name: "vertical", t: d.t, y: ins.err_v.map((v) => Math.max(Math.abs(v), 0.01)), color: "#fb7185", width: 1.3 }] },
-        { key: "gpse", title: "GPS position error", unit: "m", layers: [
-          { name: "horizontal", t: gt, y: gv(g.err_h), color: C.gps, width: 1.2 },
-          { name: "vertical", t: gt, y: gv(g.err_v), color: "#a3e635", width: 1.2 }] },
-        { key: "atte", title: "IMU-only heading error", unit: "deg", layers: [
-          { name: "yaw error", t: d.t, y: ins.yaw.map((v, i) => { let e = v - d.yaw[i]; if (e > 180) e -= 360; if (e < -180) e += 360; return e; }), color: C.ins }] },
+        { key: "eh", title: "horizontal position error", unit: "m", log: true, layers: pos("err_h") },
+        { key: "ev", title: "vertical position error", unit: "m", log: true, layers: pos("err_v") },
+        { key: "ea", title: "IMU-only attitude error", unit: "deg", layers: layers.ins ? [
+          { name: "roll", t: d.t, y: ins.roll.map((v, i) => v - d.roll[i]), color: "#f472b6", width: 1.3 },
+          { name: "pitch", t: d.t, y: ins.pitch.map((v, i) => v - d.pitch[i]), color: "#a78bfa", width: 1.3 },
+          { name: "yaw", t: d.t, y: ins.yaw.map((v, i) => wrap(v - d.yaw[i])), color: C.ins, width: 1.3 }] : [] },
       ];
       default: return [
-        { key: "roll", title: "roll", unit: "deg", layers: att("roll") },
+        { key: "roll", title: "roll", unit: "deg", layers: att("roll", "roll") },
         { key: "pitch", title: "pitch", unit: "deg", layers: att("pitch", "fpa") },
         { key: "yaw", title: "yaw (heading)", unit: "deg", layers: att("yaw", "course"), wrap360: true },
       ];

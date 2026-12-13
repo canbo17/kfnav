@@ -20,6 +20,8 @@ export default function Traj3D({ res, layers }: { res: RunResult; layers: Layers
     const ins = res.ins, g = res.gps;
     if (layers.ins) out.push({ type: "scatter3d", mode: "lines", name: "IMU only", x: ins.x.slice(0, k + 1).map((v) => v / 1000), y: ins.y.slice(0, k + 1).map((v) => v / 1000), z: ins.z.slice(0, k + 1).map((v) => v / 1000),
       line: { color: COLORS.ins, width: 3 }, hovertemplate: "IMU only<extra></extra>" });
+    if (layers.nav) out.push({ type: "scatter3d", mode: "lines", name: "IMU + GPS", x: res.nav.x.slice(0, k + 1).map((v) => v / 1000), y: res.nav.y.slice(0, k + 1).map((v) => v / 1000), z: res.nav.z.slice(0, k + 1).map((v) => v / 1000),
+      line: { color: COLORS.nav, width: 3 }, hovertemplate: "IMU + GPS<extra></extra>" });
     if (layers.gps) {
       const sel = g.t.map((tt, i) => (g.valid[i] && tt <= t ? i : -1)).filter((i) => i >= 0);
       out.push({ type: "scatter3d", mode: "markers", name: "GPS fixes", x: sel.map((i) => g.x[i] / 1000), y: sel.map((i) => g.y[i] / 1000), z: sel.map((i) => g.z[i] / 1000),

@@ -57,7 +57,8 @@ export default function Plot({ data, layout, className, onClick, config, onRelay
       ...(legOff ? { showlegend: false } : {}),
       // keep the user's zoom across redraws (hover, selection); "reset zoom" or a double-click
       // goes back to the ranges given here
-      uirevision: (layout as { uirevision?: unknown } | undefined)?.uirevision ?? "keep",
+      // tied to the trace set: legend-hidden traces or a zoom never carry over to other curves
+      uirevision: `${String((layout as { uirevision?: unknown } | undefined)?.uirevision ?? "keep")}|${(data as { name?: string }[]).map((t) => t.name ?? "").join(",")}`,
     };
     // Plotly writes zoom ranges back into the layout it is given: hand it a copy, so the
     // caller's ranges (often shared, memoised arrays) stay the full view

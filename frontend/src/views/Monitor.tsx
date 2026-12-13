@@ -17,6 +17,7 @@ const CHI2_95: Record<number, [number, number]> = { 3: [0.216, 9.35], 4: [0.484,
 export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResult; layers: Layers; bottom: Bottom; topLeft?: ReactNode }) {
   const d = res.truth;
   const ins = res.ins;
+  const nav = res.nav;
   const g = res.gps;
   const dur = res.meta.duration_s;
   const gt = useMemo(() => g.t.filter((_, i) => g.valid[i]), [g]);
@@ -32,11 +33,12 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
     if (layers.truth) L.push({ name: "truth", t: d.t, y: d.z, color: C.truth });
     if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins.z, color: C.ins, width: 1.3 });
     if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g.z), color: C.gps, mode: "markers", size: 3 });
+    if (layers.nav) L.push({ name: "IMU + GPS", t: d.t, y: nav.z, color: C.nav, width: 1.4 });
     if (layers.radar) L.push({ name: "radar", t: rm.t, y: rm.z, color: C.radar, mode: "markers", size: 3 });
     if (layers.track) L.push({ name: "track", t: d.t, y: tk.z, color: C.track, width: 1.3 });
     const top = Math.max(...d.z, 1);
     return { L, range: [-0.1 * top, 1.25 * top] as [number, number] };
-  }, [d, ins, g, gt, gv, layers, rm, tk]);
+  }, [d, ins, nav, g, gt, gv, layers, rm, tk]);
 
   const panels: Panel[] = useMemo(() => {
     const att = (k: "roll" | "pitch" | "yaw", gk: "roll" | "fpa" | "course", tkk: "roll" | "pitch" | "yaw"): Layer[] => {
@@ -44,6 +46,7 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
       if (layers.truth) L.push({ name: "truth", t: d.t, y: d[k], color: C.truth });
       if (layers.ins) L.push({ name: "IMU only (gyro)", t: d.t, y: ins[k], color: C.ins, width: 1.3 });
       if (layers.gps) L.push({ name: "from GPS velocity", t: gt, y: gv(g[gk]), color: C.gps, mode: "markers", size: 3 });
+      if (layers.nav) L.push({ name: "IMU + GPS", t: d.t, y: nav[k], color: C.nav, width: 1.4 });
       if (layers.track) L.push({ name: "from track velocity", t: d.t, y: tk[tkk], color: C.track, width: 1.2 });
       return L;
     };
@@ -58,12 +61,13 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
       const L: Layer[] = [];
       if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.ins });
       if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g[k]).map((v) => Math.max(Math.abs(v), 0.01)), color: C.gps, width: 1 });
+      if (layers.nav) L.push({ name: "IMU + GPS", t: d.t, y: nav[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.nav, width: 1.4 });
       if (layers.track) L.push({ name: "tracker", t: d.t, y: tk[k].map((v) => (v == null ? null : Math.max(Math.abs(v), 0.01))), color: C.track, width: 1.2 });
       return L;
     };
     /** one layer per radar: measured (dots) and the true value at the same instants (line) */
     const raw = (k: "r" | "az" | "el" | "rdot", scale = 1): Layer[] => byR.flatMap((ix, j) => [
-      ...(layers.truth ? [{ name: `R${j + 1} true`, t: ix.map((i) => rm.t[i]), y: ix.map((i) => rm[`${k}_true`][i] * scale), color: C.truth, width: 1 }] : []),
+      ...(layers.truth ? [{ name: j === 0 ? "true" : `R${j + 1} true`, legend: j === 0, t: ix.map((i) => rm.t[i]), y: ix.map((i) => rm[`${k}_true`][i] * scale), color: C.truth, width: 1 }] : []),
       { name: `R${j + 1}`, t: ix.map((i) => rm.t[i]), y: ix.map((i) => rm[k][i] * scale), color: RADAR_COLORS[j], mode: "markers" as const, size: 3 },
     ]);
     const dof = res.tracker.stats.nis_dof;
@@ -117,11 +121,13 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
           const out: Layer[] = [];
           if (layers.truth) out.push({ name: "truth", t: d.t, y: k === "gs" ? gsT : d.vz, color: C.truth });
           if (layers.gps) out.push({ name: "GPS", t: gt, y: gv(k === "gs" ? g.vx.map((v, i) => Math.hypot(v, g.vy[i])) : g.vz), color: C.gps, mode: "markers", size: 3 });
+          if (layers.nav) out.push({ name: "IMU + GPS", t: d.t, y: k === "gs" ? nav.vx.map((v, i) => Math.hypot(v, nav.vy[i])) : nav.vz, color: C.nav, width: 1.4 });
           if (layers.track) out.push({ name: "track (EKF)", t: d.t, y: k === "gs" ? tk.vx.map((v, i) => (v == null || tk.vy[i] == null ? null : Math.hypot(v, tk.vy[i]!))) : tk.vz, color: C.track, width: 1.3 });
           return out;
         };
         const err: Layer[] = [];
         if (layers.gps) err.push({ name: "GPS", t: gt, y: gv(g.t.map((tt, i) => { const j = ti(tt); return Math.max(Math.hypot(g.vx[i] - d.vx[j], g.vy[i] - d.vy[j], g.vz[i] - d.vz[j]), 1e-3); })), color: C.gps, width: 1 });
+        if (layers.nav) err.push({ name: "IMU + GPS", t: d.t, y: nav.vx.map((v, i) => Math.max(Math.hypot(v - d.vx[i], nav.vy[i] - d.vy[i], nav.vz[i] - d.vz[i]), 1e-3)), color: C.nav, width: 1.3 });
         if (layers.track) err.push({ name: "track (EKF)", t: d.t, y: tk.vx.map((v, i) => (v == null ? null : Math.max(Math.hypot(v - d.vx[i], tk.vy[i]! - d.vy[i], tk.vz[i]! - d.vz[i]), 1e-3))), color: C.track, width: 1.2 });
         return [
           { key: "gs", title: "ground speed", unit: "m/s", layers: L("gs") },
@@ -132,13 +138,19 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
       case "errors": return [
         { key: "eh", title: "horizontal position error", unit: "m", log: true, layers: pos("err_h") },
         { key: "ev", title: "vertical position error", unit: "m", log: true, layers: pos("err_v") },
-        !layers.ins && layers.track ? { key: "e3", title: "track error vs its own 3 sigma", unit: "m", log: true, layers: [
+        !layers.ins && !layers.nav && layers.track ? { key: "e3", title: "track error vs its own 3 sigma", unit: "m", log: true, layers: [
           { name: "horizontal error", t: d.t, y: tk.err_h.map((v) => (v == null ? null : Math.max(v, 0.01))), color: C.track, width: 1.2 },
           { name: "3 sigma (filter's claim)", t: d.t, y: tk.sig_h.map((v) => (v == null ? null : 3 * v)), color: "#e2e8f0", dash: "dash", width: 1.2 },
-        ] } : { key: "ea", title: "IMU-only roll / pitch / yaw error", unit: "deg", layers: layers.ins ? [
-          { name: "roll", t: d.t, y: ins.roll.map((v, i) => v - d.roll[i]), color: "#f472b6", width: 1.3 },
-          { name: "pitch", t: d.t, y: ins.pitch.map((v, i) => v - d.pitch[i]), color: "#a78bfa", width: 1.3 },
-          { name: "yaw", t: d.t, y: ins.yaw.map((v, i) => wrap(v - d.yaw[i])), color: "#facc15", width: 1.3 }] : [] },
+        ] } : { key: "ea", title: `roll / pitch / yaw error${layers.ins && !layers.nav ? " (IMU only)" : ""}`, unit: "deg", layers: [
+          ...(layers.ins ? [
+            { name: layers.nav ? "roll, IMU only" : "roll", t: d.t, y: ins.roll.map((v, i) => v - d.roll[i]), color: "#f472b6", width: 1.3 },
+            { name: layers.nav ? "pitch, IMU only" : "pitch", t: d.t, y: ins.pitch.map((v, i) => v - d.pitch[i]), color: "#a78bfa", width: 1.3 },
+            { name: layers.nav ? "yaw, IMU only" : "yaw", t: d.t, y: ins.yaw.map((v, i) => wrap(v - d.yaw[i])), color: "#facc15", width: 1.3 }] : []),
+          ...(layers.nav ? [
+            { name: "roll, IMU + GPS", t: d.t, y: nav.err_roll, color: "#f472b6", width: 1.6, dash: "dot" },
+            { name: "pitch, IMU + GPS", t: d.t, y: nav.err_pitch, color: "#a78bfa", width: 1.6, dash: "dot" },
+            { name: "yaw, IMU + GPS", t: d.t, y: nav.err_yaw, color: "#facc15", width: 1.6, dash: "dot" }] : []),
+        ] },
       ];
       default: return [
         { key: "roll", title: "roll", unit: "deg", layers: att("roll", "roll", "roll") },
@@ -146,7 +158,7 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
         { key: "yaw", title: "yaw (heading)", unit: "deg", layers: att("yaw", "course", "yaw"), wrap360: true },
       ];
     }
-  }, [bottom, layers, d, ins, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
+  }, [bottom, layers, d, ins, nav, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
 
   return (
     <div className="monitor">

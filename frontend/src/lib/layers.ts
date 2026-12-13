@@ -1,17 +1,17 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
 /** Layer switches and colours shared by every monitor panel. */
-export interface Layers { truth: boolean; ins: boolean; gps: boolean; radar: boolean; track: boolean }
+export interface Layers { truth: boolean; ins: boolean; nav: boolean; gps: boolean; radar: boolean; track: boolean }
 export type LayerKey = keyof Layers;
 export type Bottom = "attitude" | "rates" | "motion" | "accel" | "gyro" | "errors" | "radar" | "quality" | "velocity";
-export const COLORS = { truth: "#38bdf8", ins: "#f59e0b", gps: "#34d399", meas: "#f472b6", radar: "#c084fc", track: "#f87171" };
+export const COLORS = { truth: "#38bdf8", ins: "#f59e0b", nav: "#fdba74", gps: "#34d399", meas: "#f472b6", radar: "#c084fc", track: "#f87171" };
 export const LAYER_LABEL: Record<LayerKey, string> = {
-  truth: "truth", ins: "IMU only (dead reckoning, no GPS)", gps: "GPS", radar: "radar measurements", track: "tracker (EKF track)",
+  truth: "truth", ins: "IMU only (dead reckoning, no GPS)", nav: "IMU + GPS (Kalman filter)", gps: "GPS", radar: "radar measurements", track: "tracker (EKF track)",
 };
 export const BOTTOM_LABEL: Record<Bottom, string> = {
   attitude: "attitude", rates: "body rates", motion: "speed & load", accel: "accel", gyro: "gyro", errors: "errors",
   radar: "radar r / az / el", quality: "Doppler & quality", velocity: "velocity",
 };
-export const NO_LAYERS: Layers = { truth: true, ins: false, gps: false, radar: false, track: false };
+export const NO_LAYERS: Layers = { truth: true, ins: false, nav: false, gps: false, radar: false, track: false };
 
 /** Bottom-row choices follow what is shown: truth gives attitude / rates / motion, the IMU its
  *  raw signals, radar its raw measurements, and errors appear as soon as an estimate is on. */
@@ -21,8 +21,8 @@ export function bottomOptions(l: Layers): Bottom[] {
   if (l.ins) o.push("accel", "gyro");
   if (l.radar) o.push("radar");
   if (l.radar || l.track) o.push("quality");
-  if (l.track || l.gps) o.push("velocity");
-  if (l.ins || l.gps || l.track) o.push("errors");
+  if (l.track || l.gps || l.nav) o.push("velocity");
+  if (l.ins || l.nav || l.gps || l.track) o.push("errors");
   return o;
 }
 /** one colour per radar site */

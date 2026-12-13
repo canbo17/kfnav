@@ -89,7 +89,7 @@ export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bott
   const rms = (a: number[]) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / Math.max(a.length, 1));
   return (
     <>
-      <DisplaySection keys={["truth", "ins", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
+      <DisplaySection keys={["truth", "ins", "nav", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
 
       <Collapse id="imu" title="IMU (onboard)" badge={<Noise on={cfg.imu.noise} />}>
         <p className="hint">Three accelerometers and three gyros fixed to the airframe (x forward, y right wing, z down), 100 Hz. Each sample is a velocity and angle increment, as real IMUs output.</p>
@@ -107,6 +107,16 @@ export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bott
           <span>IMU-only error at the end</span><b>{fmtM(ins.err_h[end])}</b>
         </div>
         <p className="hint">Integrating the IMU alone, every error grows: an accelerometer bias as t², a gyro bias as t³ (a tilted platform leaks gravity into the horizontal). That is why it is aided by GPS.</p>
+      </Collapse>
+
+      <Collapse id="nav" title="IMU + GPS (Kalman filter)">
+        <p className="hint">The onboard navigation filter. The IMU runs it at 100 Hz (<b>predict</b>); each GPS fix <b>corrects</b> it. It also estimates what is wrong with the sensors (gyro and accelerometer biases, the attitude tilt, the slow GPS wander: 18 numbers) and removes them, so it keeps the IMU's smoothness and the GPS's long-term accuracy.</p>
+        <div className="kv">
+          <span>RMS error horizontal</span><b>{fmtM(res.nav.stats.rms_h ?? NaN)}</b>
+          <span>RMS error vertical</span><b>{fmtM(res.nav.stats.rms_v ?? NaN)}</b>
+          <span>mean NIS (ideal {res.nav.stats.nis_dof})</span><b>{(res.nav.stats.mean_nis ?? NaN).toFixed(2)}</b>
+        </div>
+        <p className="hint">Try a GPS outage (below): the filter coasts on the corrected IMU, its error and its own uncertainty grow slowly, and both snap back when GPS returns. Compare with the IMU-only curve.</p>
       </Collapse>
 
       <Collapse id="gps" title="GPS (onboard)" badge={<Noise on={g.noise} />}>

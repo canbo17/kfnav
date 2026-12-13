@@ -55,6 +55,12 @@ export interface ImuOut {
   wx: number[]; wy: number[]; wz: number[]; wx_true: number[]; wy_true: number[]; wz_true: number[];
 }
 export interface InsOut { x: number[]; y: number[]; z: number[]; roll: number[]; pitch: number[]; yaw: number[]; err_h: number[]; err_v: number[] }
+export interface NavOut {
+  x: number[]; y: number[]; z: number[]; vx: number[]; vy: number[]; vz: number[];
+  roll: number[]; pitch: number[]; yaw: number[]; err_h: number[]; err_v: number[]; sig_h: number[]; sig_v: number[];
+  err_roll: number[]; err_pitch: number[]; err_yaw: number[]; sig_roll: number[]; sig_pitch: number[]; sig_yaw: number[];
+  stats: { rms_h: number | null; rms_v: number | null; mean_nis: number | null; nis_dof: number };
+}
 export interface GpsOut {
   t: number[]; valid: number[]; x: number[]; y: number[]; z: number[]; vx: number[]; vy: number[]; vz: number[];
   lat: number[]; lon: number[]; course: N; fpa: N; roll: N; err_h: number[]; err_v: number[];
@@ -93,6 +99,7 @@ export interface RunResult {
   truth: Truth;
   imu: ImuOut;
   ins: InsOut;
+  nav: NavOut;
   gps: GpsOut;
   tracker: TrackerOut;
 }

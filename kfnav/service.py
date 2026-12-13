@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from kfnav import __version__
-from kfnav.core import attitude, flight, gps, imu, radar, tracker, vehicles
+from kfnav.core import attitude, flight, gps, imu, ins_gps, radar, tracker, vehicles
 from kfnav.core.frames import LocalFrame
 
 # default missions per vehicle (lat, lon); Mojave desert, open terrain
@@ -135,6 +135,11 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     gspec = gps.GpsSpec(**{k: float(v) for k, v in gcfg.items()}, outages=outages)
     gd = gps.measure(tr.t, tr.pos, tr.vel, gspec, gnoise, seed * 1000 + 2)
 
+    # ---- onboard navigation filter: IMU corrected by GPS (15-state error-state EKF)
+    t_nav0 = time.perf_counter()
+    nav = ins_gps.run(im, g, gd, gspec, c_nb[0], tr.pos[0], tr.vel[0])
+    t_nav = time.perf_counter() - t_nav0
+
     # ---- external tracker: ground radar network + its own EKF
     tcfg = cfg.get("tracker") or {}
     rspec = _spec(radar.RadarSpec, tcfg.get("radar"), "radar")
@@ -189,6 +194,24 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
         "roll": _r(deg(dr.roll[sl]), 3), "pitch": _r(deg(dr.pitch[sl]), 3),
         "yaw": _r(deg(dr.yaw[sl]) % 360.0, 3),
         "err_h": _r(np.hypot(perr[:, 0], perr[:, 1]), 2), "err_v": _r(perr[:, 2], 2),
+    }
+    nerr = nav.pos[sl] - p
+    sdn = nav.sd[sl]
+    wrap = lambda a: (a + 180.0) % 360.0 - 180.0  # noqa: E731
+    nav_out = {
+        "x": _r(nav.pos[sl, 0], 2), "y": _r(nav.pos[sl, 1], 2), "z": _r(nav.pos[sl, 2], 2),
+        "vx": _r(nav.vel[sl, 0], 3), "vy": _r(nav.vel[sl, 1], 3), "vz": _r(nav.vel[sl, 2], 3),
+        "roll": _r(deg(nav.roll[sl]), 3), "pitch": _r(deg(nav.pitch[sl]), 3),
+        "yaw": _r(deg(nav.yaw[sl]) % 360.0, 3),
+        "err_h": _r(np.hypot(nerr[:, 0], nerr[:, 1]), 3), "err_v": _r(nerr[:, 2], 3),
+        "sig_h": _r(np.hypot(sdn[:, 0], sdn[:, 1]), 3), "sig_v": _r(sdn[:, 2], 3),
+        "err_roll": _r(wrap(deg(nav.roll[sl] - roll[sl])), 4),
+        "err_pitch": _r(wrap(deg(nav.pitch[sl] - pitch[sl])), 4),
+        "err_yaw": _r(wrap(deg(nav.yaw[sl] - yaw[sl])), 4),
+        "sig_roll": _r(deg(sdn[:, 6]), 4), "sig_pitch": _r(deg(sdn[:, 7]), 4),
+        "sig_yaw": _r(deg(sdn[:, 8]), 4),
+        "stats": {"rms_h": _nanrms(np.hypot(nerr[:, 0], nerr[:, 1])),
+                  "rms_v": _nanrms(nerr[:, 2]), "mean_nis": _nanmean(nav.nis), "nis_dof": 6},
     }
     gerr = gd.pos - gd.pos_true
     glat, glon, _ = frame.to_geodetic(gd.pos * np.array([1.0, 1.0, 0.0]))
@@ -252,6 +275,7 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
             "radar_spec": asdict(rspec), "tracker_spec": asdict(tspec),
             "notes": tr.notes, "phases": list(flight.PHASES),
             "timing_ms": {"truth": round(1000 * t_truth, 1), "imu": round(1000 * t_imu, 1),
+                          "nav": round(1000 * t_nav, 1),
                           "tracker": round(1000 * t_trk, 1),
                           "total": round(1000 * (time.perf_counter() - t0), 1)},
         },
@@ -259,6 +283,7 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
         "truth": truth,
         "imu": imu_out,
         "ins": ins,
+        "nav": nav_out,
         "gps": gps_out,
         "tracker": track_out,
     }

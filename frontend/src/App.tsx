@@ -39,7 +39,7 @@ export default function App() {
   const [sensors, setSensors] = useState<SensorConfig | null>(null);
   // each tab remembers its own layer switches
   const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
-    flight: { ...NO_LAYERS, gps: true }, tracker: { ...NO_LAYERS, radar: true, track: true },
+    flight: { ...NO_LAYERS, nav: true, gps: true }, tracker: { ...NO_LAYERS, radar: true, track: true },
     kf: { ...NO_LAYERS, gps: true, track: true },
   });
   const layers = layersBy[tab] ?? NO_LAYERS;
@@ -126,9 +126,9 @@ export default function App() {
         <div className="empty">{busy ? "Computing the flight..." : "Plan a mission and press Fly."}</div>
       ) : (
         <div className="split">
-          <aside className="side">{side}</aside>
+          <aside className="side">{error && <div className="err-box">Last change failed: {error}</div>}{side}</aside>
           <Monitor res={res} layers={layers} bottom={bottom}
-            topLeft={tab === "tracker" && sensors ? <TrackerMap res={res} layers={layers} onRadars={(r) => setSensors({ ...sensors, tracker: { ...sensors.tracker, radars: r } })} /> : undefined} />
+            topLeft={tab === "tracker" && sensors ? <TrackerMap res={res} layers={layers} radars={sensors.tracker.radars} onRadars={(r) => setSensors({ ...sensors, tracker: { ...sensors.tracker, radars: r } })} /> : undefined} />
         </div>
       )}
     </div>

@@ -225,3 +225,4 @@ code { background: #0b1324; border: 1px solid var(--line2); border-radius: 5px; 
 .site-row .icon-btn { margin-left: auto; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .kv b.warn { color: #fbbf24; }
+.err-box { background: #3b1219; border: 1px solid #7f1d1d; color: #fecaca; padding: 8px 10px; border-radius: 6px; font-size: 12px; }

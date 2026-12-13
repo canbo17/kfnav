@@ -45,43 +45,48 @@ const pt = (c: LL, p: Record<string, unknown> = {}): Feature => ({ type: "Featur
 const ln = (c: LL[]): Feature => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: c } });
 const fc = (f: Feature[]): FeatureCollection => ({ type: "FeatureCollection", features: f });
 
-interface Props { res: RunResult; layers: Layers; onRadars: (r: LL[]) => void }
+/** radars: the configured sites (null = the defaults of the last run). Drawn straight away, so a
+ *  click shows its radar before the re-run finishes, and quick clicks never overwrite each other. */
+interface Props { res: RunResult; layers: Layers; radars: LL[] | null; onRadars: (r: LL[]) => void }
 
-export default function TrackerMap({ res, layers, onRadars }: Props) {
+export default function TrackerMap({ res, layers, radars, onRadars }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const mks = useRef<maplibregl.Marker[]>([]);
-  const st = useRef({ res, layers, onRadars });
-  st.current = { res, layers, onRadars };
+  const ready = useRef(false); // style parsed (isStyleLoaded() also goes false while tiles load)
+  const st = useRef({ res, layers, onRadars, radars });
+  st.current = { res, layers, onRadars, radars };
 
   // ENU (m) -> [lon, lat], small-area approximation around the mission origin (display only)
   const toLL = (e: number, n: number): LL => {
     const [la0, lo0] = st.current.res.meta.origin;
     return [lo0 + e / (M * Math.cos((la0 * Math.PI) / 180)), la0 + n / M];
   };
-  const sitesLL = (): LL[] => st.current.res.tracker.sites.map((s) => [s.lat, s.lon]);
+  const sitesLL = (): LL[] => (st.current.radars ?? st.current.res.tracker.sites.map((s) => [s.lat, s.lon] as LL)).map((x) => [...x] as LL);
 
   const drawStatic = () => {
     const m = map.current;
-    if (!m?.isStyleLoaded()) return;
+    if (!m || !ready.current) return;
     const { res: r, layers: l } = st.current;
+    const sites = sitesLL();
     const src = (id: string) => m.getSource(id) as maplibregl.GeoJSONSource | undefined;
     src("route")?.setData(fc([ln(r.route.latlon.map(([a, b]) => [b, a]))]));
     src("truth")?.setData(fc(l.truth ? [ln(r.truth.lat.map((a, i) => [r.truth.lon[i], a]))] : []));
     const R = r.meta.radar_spec.max_range_km * 1000;
-    src("cover")?.setData(fc(r.tracker.sites.map((s, k) => {
+    src("cover")?.setData(fc(sites.map(([la, lo], k) => {
       const ring: LL[] = [];
-      for (let i = 0; i <= 72; i++) { const a = (i / 72) * 2 * Math.PI; ring.push(toLL(s.enu[0] + R * Math.sin(a), s.enu[1] + R * Math.cos(a))); }
+      const kx = M * Math.cos((la * Math.PI) / 180);
+      for (let i = 0; i <= 72; i++) { const a = (i / 72) * 2 * Math.PI; ring.push([lo + (R * Math.sin(a)) / kx, la + (R * Math.cos(a)) / M]); }
       return { type: "Feature", properties: { color: RADAR_COLORS[k] }, geometry: { type: "Polygon", coordinates: [ring] } } as Feature;
     })));
     mks.current.forEach((x) => x.remove());
-    mks.current = r.tracker.sites.map((s, k) => {
+    mks.current = sites.map(([la, lo], k) => {
       const el = document.createElement("div");
       el.className = "radar-mk";
       el.style.background = RADAR_COLORS[k];
       el.textContent = `R${k + 1}`;
       el.title = `radar ${k + 1} (drag to move)`;
-      const mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([s.lon, s.lat]).addTo(m);
+      const mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([lo, la]).addTo(m);
       mk.on("dragend", () => {
         const q = mk.getLngLat();
         const all = sitesLL();
@@ -96,7 +101,7 @@ export default function TrackerMap({ res, layers, onRadars }: Props) {
   /** the parts that move with the clock: recent measurements, the track so far, positions */
   const drawTime = () => {
     const m = map.current;
-    if (!m?.isStyleLoaded()) return;
+    if (!m || !ready.current) return;
     const { res: r, layers: l } = st.current;
     const t = clock.t;
     const src = (id: string) => m.getSource(id) as maplibregl.GeoJSONSource | undefined;
@@ -135,6 +140,7 @@ export default function TrackerMap({ res, layers, onRadars }: Props) {
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     m.on("load", () => {
+      ready.current = true;
       staticRef.current(); fit(m, false);
       box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"); // small panel: start folded
     });
@@ -151,7 +157,7 @@ export default function TrackerMap({ res, layers, onRadars }: Props) {
       if (now - last > 150) { last = now; timeRef.current(); }
       else { clearTimeout(timer); timer = window.setTimeout(() => timeRef.current(), 160); }
     });
-    return () => { un(); clearTimeout(timer); m.remove(); map.current = null; };
+    return () => { un(); clearTimeout(timer); m.remove(); map.current = null; ready.current = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fit = (m: maplibregl.Map, animate: boolean) => {
@@ -161,8 +167,8 @@ export default function TrackerMap({ res, layers, onRadars }: Props) {
     r.tracker.sites.forEach((s) => b.extend([s.lon, s.lat]));
     m.fitBounds(b, { padding: 40, duration: animate ? 500 : 0, maxZoom: 14 });
   };
-  useEffect(() => drawStatic(), [res, layers]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (map.current?.isStyleLoaded()) fit(map.current, true); }, [res.meta.route_len_m]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => drawStatic(), [res, layers, radars]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (map.current && ready.current) fit(map.current, true); }, [res.meta.route_len_m]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="panel trk-map-panel">

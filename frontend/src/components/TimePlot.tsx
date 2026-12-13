@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { clock } from "../lib/playback";
 import Plot from "./Plot";
 
-export interface Layer { name: string; t: number[]; y: (number | null)[]; color: string; dash?: string; width?: number; mode?: "lines" | "markers"; size?: number }
+export interface Layer { name: string; t: number[]; y: (number | null)[]; color: string; dash?: string; width?: number; mode?: "lines" | "markers"; size?: number; legend?: boolean }
 
 interface Props { title: string; unit: string; layers: Layer[]; duration: number; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
 
@@ -19,6 +19,7 @@ export default function TimePlot({ title, unit, layers, duration, wrap360, yRang
     line: { color: l.color, width: l.width ?? 1.6, dash: l.dash ?? "solid" },
     marker: { color: l.color, size: l.size ?? 4, opacity: l.mode === "markers" ? 0.55 : 1 },
     hovertemplate: `%{y:.2f} ${unit}<extra>${l.name}</extra>`,
+    showlegend: l.legend ?? true,
   })), [layers, unit, wrap360]);
   const layout = useMemo(() => ({
     margin: { l: 46, r: 10, t: 8, b: 28 },

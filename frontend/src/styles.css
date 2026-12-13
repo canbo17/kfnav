@@ -273,3 +273,4 @@ abbr.ab:hover::after {
 .guide-summary table.sym td:first-child { white-space: nowrap; width: 1%; }
 .guide-summary .swatch { margin-right: 6px; }
 @media (max-width: 1100px) { .guide.guide-2col { grid-template-columns: 1fr; } .guide-summary { position: static; max-height: none; } }
+.guide h4 { font-size: 13.5px; margin: 14px 0 4px; color: #e2e8f0; }

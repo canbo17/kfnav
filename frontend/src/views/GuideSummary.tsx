@@ -34,6 +34,16 @@ const ROWS: Row[] = [
   { m: "Prediction ahead", in: "x = [p, v] of any estimate at time t; tau", state: "-", out: "x(t + tau) = [p + v tau, v], compared with the truth at t + tau" },
 ];
 
+interface Place { m: string; color?: string; where: string; air: string; ground: string; link: string }
+const PLACES: Place[] = [
+  { m: "IMU only", color: "#f59e0b", where: "aircraft", air: "f_b, w_b", ground: "-", link: "nothing" },
+  { m: "Onboard IMU + GPS filter", color: "#fdba74", where: "aircraft", air: "f_b, w_b, z_gps", ground: "-", link: "nothing" },
+  { m: "Tracker", color: "#f87171", where: "ground station", air: "-", ground: "z_radar of every radar", link: "nothing" },
+  { m: "Centralized fusion", color: "#e879f9", where: "one place: aircraft or ground", air: "f_b, w_b, z_gps (raw)", ground: "z_radar (raw)", link: "all raw data of the other side: every radar detection up (4 numbers per detection), or the IMU stream down (6 numbers x 100 per second) plus GPS" },
+  { m: "Track-to-track", color: "#b8763e", where: "either side (or a third node)", air: "onboard estimate x, P", ground: "tracker estimate x, P", link: "one finished estimate: x (6) + P (21 unique numbers), e.g. once per second" },
+  { m: "Covariance intersection", color: "#facc15", where: "either side", air: "onboard estimate x, P", ground: "tracker estimate x, P", link: "same as track-to-track" },
+];
+
 export default function GuideSummary() {
   return (
     <aside className="guide-summary">
@@ -54,6 +64,19 @@ export default function GuideSummary() {
             <tr key={r.m}>
               <td>{r.color && <span className="swatch" style={{ background: r.color }} />}{ab(r.m)}</td>
               <td>{ab(r.in)}</td><td>{ab(r.state)}</td><td>{ab(r.out)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>Summary: where each method runs</h3>
+      <p className="muted small">Aircraft data: IMU and GPS. Ground data: the radars. The link is the datalink between them.</p>
+      <table className="io">
+        <thead><tr><th>Method</th><th>Runs on</th><th>Aircraft data used</th><th>Ground data used</th><th>Sent over the link</th></tr></thead>
+        <tbody>
+          {PLACES.map((r) => (
+            <tr key={r.m}>
+              <td>{r.color && <span className="swatch" style={{ background: r.color }} />}{ab(r.m)}</td>
+              <td>{r.where}</td><td>{ab(r.air)}</td><td>{ab(r.ground)}</td><td>{ab(r.link)}</td>
             </tr>
           ))}
         </tbody>

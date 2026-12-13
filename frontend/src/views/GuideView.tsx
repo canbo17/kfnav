@@ -95,13 +95,20 @@ export default function GuideView() {
         </Chapter>
 
         <Chapter id="fusion" title="Fusion: one answer from two estimators">
-          <p>The aircraft (IMU + GPS) and the ground station (radar tracker) each have an estimate with its uncertainty. Three ways to combine them:</p>
+          <p>The aircraft (IMU + GPS) and the ground station (radar tracker) each produce an estimate with its uncertainty. Three ways to get one answer (the right-hand table shows where each runs and what crosses the datalink):</p>
           <ul>
-            <li><b>Centralized</b> (magenta): one filter given every raw measurement, the IMU driving it, GPS fixes and each radar's range, angles and Doppler updating it. The best possible; the reference. With GPS off it is a GPS-denied INS aided by ground radar.</li>
-            <li><b>Track-to-track</b> (brown): weight each finished estimate by the inverse of its uncertainty. Optimal only if their errors are independent. They are not quite (both describe the same aircraft, and each filter smooths over time), so it tends to claim more certainty than it has.</li>
-            <li><b>Covariance intersection</b> (yellow): a blend that is safe whatever the unknown correlation; never overconfident, somewhat pessimistic.</li>
+            <li><b>Centralized</b> (magenta): one filter given every <b>raw</b> measurement: the IMU drives it, GPS fixes and each radar's range, angles and Doppler correct it. The best possible, the reference. Costly in practice: all raw data of one side must cross the link, quickly and reliably. With GPS off it is a GPS-denied aircraft navigating on IMU + radar uplink.</li>
+            <li><b>Track-to-track</b> (brown) and <b>covariance intersection</b> (yellow): each side runs its own filter and only the <b>finished estimates</b> (x and P) are exchanged. Cheap and robust to link drop-outs. They differ in one assumption.</li>
           </ul>
-          <p>What to look for: with GPS the onboard estimate dominates (metres vs tens of metres). Jam the GPS (an outage on the Flight tab, or GPS off for the centralized filter) and the fused estimates hand over to the radars while the onboard one drifts.</p>
+          <h4>Track-to-track vs covariance intersection</h4>
+          <p>One-dimensional example: the onboard filter says the aircraft is at <b>100 m, sigma 2 m</b>; the tracker says <b>110 m, sigma 4 m</b>.</p>
+          <ul>
+            <li><b>Track-to-track</b> weights each by 1 / sigma²: 1/4 and 1/16, so the onboard estimate counts four times as much. Result <b>102 m, sigma 1.8 m</b>: better than either, because two independent opinions are worth more than one.</li>
+            <li>That last step is the catch: it assumes the two errors are <b>independent</b>. If they share information (both filters assume the same smooth motion, both were started from the same data, or the tracker already used something the aircraft reported), the same evidence is counted twice and the claimed sigma is too small. Extreme case: fuse an estimate with a copy of itself. Track-to-track claims sigma shrinks from 2 m to 1.4 m, though nothing new was learned.</li>
+            <li><b>Covariance intersection</b> makes no independence assumption. It blends the two with a weight w (between 0 and 1) chosen to make the result as tight as possible <b>while staying safe for any correlation</b>. In one dimension that simply means "take the better one": <b>100 m, sigma 2 m</b>. With a copy of itself it correctly returns sigma 2 m.</li>
+            <li>It earns its keep in more dimensions, when the estimates are good in <b>different directions</b>: a radar is accurate in range but poor across the beam; another radar, or the aircraft, may be the opposite. CI then takes the good direction from each and is tighter than both, yet never claims more certainty than is justified.</li>
+          </ul>
+          <p>In the tool: with GPS the onboard estimate is better than the tracker in every direction, so CI gives it weight 1 (CI = onboard) and track-to-track is barely better. Add a long GPS outage on the Flight tab and watch the <b>consistency</b> row: as the onboard uncertainty grows, CI's weight slides toward the tracker, and the two methods start to differ. Their NEES shows the trade: track-to-track tighter and at risk of overconfidence, CI safe and somewhat pessimistic.</p>
         </Chapter>
 
         <Chapter id="predict" title="Prediction ahead">

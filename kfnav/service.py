@@ -216,6 +216,7 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
             "r_true": _r(zt[:, 0], 1), "az_true": _r(deg(zt[:, 1]) % 360.0, 3),
             "el_true": _r(deg(zt[:, 2]), 4), "rdot_true": _r(zt[:, 3], 2),
             "x": _r(rm.pos[:, 0], 1), "y": _r(rm.pos[:, 1], 1), "z": _r(rm.pos[:, 2], 1),
+            "nis": _r(trk.nis, 3),
         },
         "track": {
             "x": _r(trk.x[:, 0], 2), "y": _r(trk.x[:, 1], 2), "z": _r(trk.x[:, 2], 2),

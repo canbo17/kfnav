@@ -3,7 +3,7 @@
  *  part (bright), the current position. Redrawn a few times per second while playing. */
 import { useMemo } from "react";
 import type { RunResult } from "../api";
-import { COLORS, type Layers } from "../lib/layers";
+import { COLORS, RADAR_COLORS, type Layers } from "../lib/layers";
 import { at } from "../lib/playback";
 import { useClock } from "../lib/useThrottled";
 import Plot from "./Plot";
@@ -24,6 +24,24 @@ export default function Traj3D({ res, layers }: { res: RunResult; layers: Layers
       const sel = g.t.map((tt, i) => (g.valid[i] && tt <= t ? i : -1)).filter((i) => i >= 0);
       out.push({ type: "scatter3d", mode: "markers", name: "GPS fixes", x: sel.map((i) => g.x[i] / 1000), y: sel.map((i) => g.y[i] / 1000), z: sel.map((i) => g.z[i] / 1000),
         marker: { size: 1.8, color: COLORS.gps }, hovertemplate: "GPS<extra></extra>" });
+    }
+    const tr = res.tracker;
+    if (layers.radar || layers.track) {
+      out.push({ type: "scatter3d", mode: "markers+text", name: "radars", x: tr.sites.map((s) => s.enu[0] / 1000), y: tr.sites.map((s) => s.enu[1] / 1000), z: tr.sites.map(() => 0),
+        text: tr.sites.map((_, j) => `R${j + 1}`), textposition: "top center", textfont: { color: "#e2e8f0", size: 10 },
+        marker: { size: 5, symbol: "diamond", color: tr.sites.map((_, j) => RADAR_COLORS[j]) }, hoverinfo: "skip" });
+    }
+    if (layers.radar) {
+      const m = tr.meas;
+      const sel = m.t.map((tt, i) => (tt <= t ? i : -1)).filter((i) => i >= 0);
+      out.push({ type: "scatter3d", mode: "markers", name: "radar", x: sel.map((i) => m.x[i] / 1000), y: sel.map((i) => m.y[i] / 1000), z: sel.map((i) => m.z[i] / 1000),
+        marker: { size: 1.8, color: sel.map((i) => RADAR_COLORS[m.rid[i]]) }, hovertemplate: "radar<extra></extra>" });
+    }
+    if (layers.track) {
+      const tk = tr.track;
+      const kk = (a: (number | null)[]) => a.slice(0, k + 1).map((v) => (v == null ? null : v / 1000));
+      out.push({ type: "scatter3d", mode: "lines", name: "track", x: kk(tk.x), y: kk(tk.y), z: kk(tk.z), connectgaps: false,
+        line: { color: COLORS.track, width: 3 }, hovertemplate: "track<extra></extra>" });
     }
     return out;
   }, [res, layers, k, t]);

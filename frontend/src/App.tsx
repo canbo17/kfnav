@@ -2,13 +2,15 @@
 import { BookOpen, Crosshair, Map as MapIcon, Plane, Radar } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Presets, type RunResult, type SensorConfig } from "./api";
-import type { Bottom, Layers } from "./lib/layers";
+import { bottomOptions, NO_LAYERS, type Bottom, type Layers } from "./lib/layers";
 import BrandName from "./components/BrandName";
 import { clock } from "./lib/playback";
 import GuideView from "./views/GuideView";
 import MissionView, { type Mission } from "./views/MissionView";
 import Monitor from "./views/Monitor";
-import { bottomOptions, FlightPanel } from "./views/SensorSides";
+import { FlightPanel } from "./views/SensorSides";
+import TrackerMap from "./components/TrackerMap";
+import TrackerPanel from "./views/TrackerSide";
 import { ComingSide } from "./views/SidePanels";
 
 type Tab = "mission" | "flight" | "tracker" | "kf" | "guide";
@@ -37,12 +39,12 @@ export default function App() {
   const [sensors, setSensors] = useState<SensorConfig | null>(null);
   // each tab remembers its own layer switches
   const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
-    flight: { truth: true, ins: false, gps: true }, tracker: { truth: true, ins: false, gps: false },
-    kf: { truth: true, ins: false, gps: true },
+    flight: { ...NO_LAYERS, gps: true }, tracker: { ...NO_LAYERS, radar: true, track: true },
+    kf: { ...NO_LAYERS, gps: true, track: true },
   });
-  const layers = layersBy[tab] ?? { truth: true, ins: false, gps: false };
+  const layers = layersBy[tab] ?? NO_LAYERS;
   const setLayers = (l: Layers) => setLayersBy({ ...layersBy, [tab]: l });
-  const [bottomBy, setBottomBy] = useState<Partial<Record<Tab, Bottom>>>({});
+  const [bottomBy, setBottomBy] = useState<Partial<Record<Tab, Bottom>>>({ tracker: "errors" });
   // the choice falls back to attitude when its layer is switched off
   const bottom: Bottom = (() => { const b = bottomBy[tab] ?? "attitude"; return bottomOptions(layers).includes(b) ? b : "attitude"; })();
   const setBottom = (b: Bottom) => setBottomBy({ ...bottomBy, [tab]: b });
@@ -54,7 +56,7 @@ export default function App() {
     const my = ++seq.current;
     setBusy(true); setError(null);
     try {
-      const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps });
+      const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps, tracker: s.tracker });
       if (my !== seq.current) return; // a newer request superseded this one
       if (mode !== "sensors") clock.pause();
       setRes(r);
@@ -68,7 +70,8 @@ export default function App() {
     api.presets().then((p) => {
       setPresets(p);
       const m = { vehicle: p.default_vehicle, route: p.missions[p.default_vehicle], overrides: {} };
-      const s: SensorConfig = { seed: 1, imu: { noise: true, grade: p.default_imu_grade, overrides: {} }, gps: { noise: true, ...p.gps_default } };
+      const s: SensorConfig = { seed: 1, imu: { noise: true, grade: p.default_imu_grade, overrides: {} }, gps: { noise: true, ...p.gps_default },
+        tracker: { noise: true, radars: null, mast_m: 10, radar: p.radar_default, tracker: p.tracker_default } };
       setMission(m); setSensors(s);
       void run(m, s, "init");
     }).catch(() => setOffline(true));
@@ -96,7 +99,7 @@ export default function App() {
     if (!res || !presets || !sensors) return null;
     switch (tab) {
       case "flight": return <FlightPanel presets={presets} cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
-      case "tracker": return <ComingSide step={3} title="Tracker (ground radar network)" items={["1 to 3 radar sites on the map", "each measures range, azimuth, elevation, Doppler; noise on / off and sigmas", "coverage: max range, min elevation, horizon, detection probability", "the tracker's own EKF turns the radar measurements into a track", "panels: raw measurements, track vs truth, track uncertainty"]} />;
+      case "tracker": return <TrackerPanel cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
       case "kf": return <ComingSide step={4} title="Kalman filter and fusion" items={["onboard navigation: error-state EKF, IMU predict + GPS update", "tracker estimate (from the Tracker tab)", "fusion: centralized / track-to-track / covariance intersection", "aiding switches (GPS, tracker), raw vs track input", "errors with +/-3 sigma, RMSE table, NEES / NIS consistency"]} />;
       default: return null;
     }
@@ -124,7 +127,8 @@ export default function App() {
       ) : (
         <div className="split">
           <aside className="side">{side}</aside>
-          <Monitor res={res} layers={layers} bottom={bottom} />
+          <Monitor res={res} layers={layers} bottom={bottom}
+            topLeft={tab === "tracker" && sensors ? <TrackerMap res={res} layers={layers} onRadars={(r) => setSensors({ ...sensors, tracker: { ...sensors.tracker, radars: r } })} /> : undefined} />
         </div>
       )}
     </div>

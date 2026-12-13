@@ -17,15 +17,26 @@ export interface GpsSpec {
   rate_hz: number; sigma_h: number; sigma_v: number; gm_sigma_h: number; gm_sigma_v: number;
   gm_tau: number; sigma_vel_h: number; sigma_vel_v: number; outages: [number, number][];
 }
+export interface RadarSpec {
+  rate_hz: number; sigma_r: number; sigma_az_mrad: number; sigma_el_mrad: number; sigma_rdot: number;
+  max_range_km: number; min_el_deg: number; pd: number;
+}
+export interface TrackerSpec { sigma_a: number; use_doppler: boolean; coast_s: number; drop_s: number; init_speed_sigma: number }
+export interface TrackerConfig {
+  noise: boolean; radars: [number, number][] | null; // null = default sites from the route
+  mast_m: number; radar: RadarSpec; tracker: TrackerSpec;
+}
 export interface Presets {
   version: string; vehicles: VehicleSpec[]; default_vehicle: string;
   missions: Record<string, [number, number][]>; phases: string[];
   imu_grades: ImuGrade[]; default_imu_grade: string; gps_default: GpsSpec;
+  radar_default: RadarSpec; tracker_default: TrackerSpec;
 }
 export interface SensorConfig {
   seed: number;
   imu: { noise: boolean; grade: string; overrides: Partial<Record<ImuParam, number>> };
   gps: { noise: boolean } & GpsSpec;
+  tracker: TrackerConfig;
 }
 export interface RunConfig {
   vehicle: string;
@@ -36,6 +47,7 @@ export interface RunConfig {
   seed?: number;
   imu?: SensorConfig["imu"];
   gps?: SensorConfig["gps"];
+  tracker?: TrackerConfig;
 }
 type N = (number | null)[];
 export interface ImuOut {
@@ -46,6 +58,21 @@ export interface InsOut { x: number[]; y: number[]; z: number[]; roll: number[];
 export interface GpsOut {
   t: number[]; valid: number[]; x: number[]; y: number[]; z: number[]; vx: number[]; vy: number[]; vz: number[];
   lat: number[]; lon: number[]; course: N; fpa: N; roll: N; err_h: number[]; err_v: number[];
+}
+export interface TrackerOut {
+  sites: { lat: number; lon: number; enu: [number, number, number] }[];
+  meas: {
+    t: number[]; rid: number[]; r: number[]; az: number[]; el: number[]; rdot: number[];
+    r_true: number[]; az_true: number[]; el_true: number[]; rdot_true: number[]; x: number[]; y: number[]; z: number[]; nis: N;
+  };
+  track: {
+    x: N; y: N; z: N; vx: N; vy: N; vz: N; sig_h: N; sig_v: N; err_h: N; err_v: N;
+    status: number[]; roll: N; pitch: N; yaw: N;
+  };
+  stats: {
+    measurements: number; scans_in_coverage: number; rms_h: number | null; rms_v: number | null;
+    mean_nis: number | null; nis_dof: number; tracked_frac: number; coast_frac: number; tracks_started: number;
+  };
 }
 export interface Truth {
   t: number[]; x: number[]; y: number[]; z: number[];
@@ -59,6 +86,7 @@ export interface RunResult {
     route_len_m: number; duration_s: number; cruise_alt_m: number; truth_rate_hz: number;
     display_rate_hz: number; samples: number; notes: string[]; phases: string[]; seed: number;
     imu_grade: string; imu_noise: boolean; gps_noise: boolean; gps_spec: GpsSpec;
+    tracker_noise: boolean; radar_spec: RadarSpec; tracker_spec: TrackerSpec;
     timing_ms: Record<string, number>;
   };
   route: { latlon: [number, number][]; enu: [number, number][] };
@@ -66,6 +94,7 @@ export interface RunResult {
   imu: ImuOut;
   ins: InsOut;
   gps: GpsOut;
+  tracker: TrackerOut;
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {

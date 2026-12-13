@@ -4,7 +4,7 @@ import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ImuParam, Presets, RunResult, SensorConfig } from "../api";
 import { mem } from "../lib/mem";
-import { BOTTOM_LABEL, COLORS, LAYER_LABEL, type Bottom, type Layers } from "../lib/layers";
+import { BOTTOM_LABEL, bottomOptions, COLORS, LAYER_LABEL, type Bottom, type LayerKey, type Layers } from "../lib/layers";
 
 /** A side-panel section that folds; open/closed is remembered for this page load. */
 export function Collapse({ id, title, badge, children, start = true }: { id: string; title: ReactNode; badge?: ReactNode; children: ReactNode; start?: boolean }) {
@@ -20,7 +20,7 @@ export function Collapse({ id, title, badge, children, start = true }: { id: str
   );
 }
 
-function Switch({ on, set, label, hint }: { on: boolean; set: (v: boolean) => void; label: ReactNode; hint?: string }) {
+export function Switch({ on, set, label, hint }: { on: boolean; set: (v: boolean) => void; label: ReactNode; hint?: string }) {
   return (
     <label className="toggle" title={hint}>
       <span>{label}</span>
@@ -29,7 +29,7 @@ function Switch({ on, set, label, hint }: { on: boolean; set: (v: boolean) => vo
   );
 }
 
-function Num({ label, value, set, step = 1, min = 0, title }: { label: string; value: number; set: (v: number) => void; step?: number; min?: number; title?: string }) {
+export function Num({ label, value, set, step = 1, min = 0, title }: { label: string; value: number; set: (v: number) => void; step?: number; min?: number; title?: string }) {
   return (
     <label title={title}>{label}
       <input type="number" value={value} step={step} min={min} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) set(v); }} />
@@ -37,18 +37,8 @@ function Num({ label, value, set, step = 1, min = 0, title }: { label: string; v
   );
 }
 
-const Noise = ({ on }: { on: boolean }) => <span className={`tag ${on ? "running" : "ok"}`}>{on ? "noisy" : "perfect"}</span>;
+export const Noise = ({ on }: { on: boolean }) => <span className={`tag ${on ? "running" : "ok"}`}>{on ? "noisy" : "perfect"}</span>;
 const fmtM = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
-
-/** Bottom-row choices follow what is shown: truth gives attitude / rates / motion, the IMU adds its
- *  raw signals, and errors appear as soon as a sensor layer is on. */
-export function bottomOptions(l: Layers): Bottom[] {
-  const o: Bottom[] = ["attitude"];
-  if (l.truth) o.push("rates", "motion");
-  if (l.ins) o.push("accel", "gyro");
-  if (l.ins || l.gps) o.push("errors");
-  return o;
-}
 
 const IMU_FIELDS: { k: ImuParam; label: string; step: number; title: string }[] = [
   { k: "accel_noise_ug", label: "accel noise µg/√Hz", step: 10, title: "white noise density: velocity random walk" },
@@ -64,6 +54,26 @@ interface Props {
   layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void;
 }
 
+/** Layer switches + bottom-row choice (the choices follow the layers that are on). */
+export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: { keys: LayerKey[]; layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void }) {
+  const opts = bottomOptions(layers);
+  return (
+    <Collapse id="display" title="Display">
+      {keys.map((k) => (
+        <label key={k} className="toggle">
+          <span><span className="swatch" style={{ background: COLORS[k] }} />{LAYER_LABEL[k]}</span>
+          <span className="switch"><input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} /><span /></span>
+        </label>
+      ))}
+      <div className="bottom-pick">
+        <span className="muted small">bottom row</span>
+        <div className="seg small">{opts.map((o) => <button key={o} className={bottom === o ? "on" : ""} onClick={() => setBottom(o)}>{BOTTOM_LABEL[o]}</button>)}</div>
+      </div>
+      {bottom === "errors" && <p className="hint">Errors: every source on the same logarithmic scale (each grid line is 10x), so metres and kilometres fit on one plot.</p>}
+    </Collapse>
+  );
+}
+
 export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bottom, setBottom }: Props) {
   const m = res.meta;
   const v = m.vehicle_spec;
@@ -77,23 +87,9 @@ export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bott
   const at60 = Math.min(Math.round(60 * m.display_rate_hz), end);
   const valid = res.gps.err_h.filter((_, i) => res.gps.valid[i]);
   const rms = (a: number[]) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / Math.max(a.length, 1));
-  const opts = bottomOptions(layers);
-
   return (
     <>
-      <Collapse id="display" title="Display">
-        {(Object.keys(layers) as (keyof Layers)[]).map((k) => (
-          <label key={k} className="toggle">
-            <span><span className="swatch" style={{ background: COLORS[k] }} />{LAYER_LABEL[k]}</span>
-            <span className="switch"><input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} /><span /></span>
-          </label>
-        ))}
-        <div className="bottom-pick">
-          <span className="muted small">bottom row</span>
-          <div className="seg small">{opts.map((o) => <button key={o} className={bottom === o ? "on" : ""} onClick={() => setBottom(o)}>{BOTTOM_LABEL[o]}</button>)}</div>
-        </div>
-        {bottom === "errors" && <p className="hint">Errors: every source on the same logarithmic scale (each grid line is 10x), so metres and kilometres fit on one plot.</p>}
-      </Collapse>
+      <DisplaySection keys={["truth", "ins", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
 
       <Collapse id="imu" title="IMU (onboard)" badge={<Noise on={cfg.imu.noise} />}>
         <p className="hint">Three accelerometers and three gyros fixed to the airframe (x forward, y right wing, z down), 100 Hz. Each sample is a velocity and angle increment, as real IMUs output.</p>
@@ -143,7 +139,7 @@ export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bott
       </Collapse>
 
       <Collapse id="noise-seed" title="Random seed" start={false}>
-        <Num label="noise seed (IMU and GPS)" value={cfg.seed} step={1} min={1} set={(x) => setCfg({ ...cfg, seed: Math.max(1, Math.round(x)) })} title="change for another random realisation" />
+        <Num label="noise seed (all sensors)" value={cfg.seed} step={1} min={1} set={(x) => setCfg({ ...cfg, seed: Math.max(1, Math.round(x)) })} title="change for another random realisation" />
       </Collapse>
 
       <Collapse id="truth" title="Truth flight" start={false}>

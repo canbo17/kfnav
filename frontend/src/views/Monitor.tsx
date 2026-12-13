@@ -1,39 +1,50 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
 /** The monitor (skills.md 2.1): top row vehicle view | 3D position | altitude; bottom row
  *  roll | pitch | yaw (or IMU signals / errors); playback bar. */
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { RunResult } from "../api";
 import PlaybackBar from "../components/PlaybackBar";
 import TimePlot, { type Layer } from "../components/TimePlot";
 import Traj3D from "../components/Traj3D";
 import VehicleView from "../components/VehicleView";
-import { COLORS as C, type Bottom, type Layers } from "../lib/layers";
+import { COLORS as C, RADAR_COLORS, type Bottom, type Layers } from "../lib/layers";
 
 interface Panel { key: string; title: string; unit: string; layers: Layer[]; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
 
-export default function Monitor({ res, layers, bottom }: { res: RunResult; layers: Layers; bottom: Bottom }) {
+/** chi-square 95 % interval for the mean-free NIS of one measurement, by degrees of freedom */
+const CHI2_95: Record<number, [number, number]> = { 3: [0.216, 9.35], 4: [0.484, 11.14] };
+
+export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResult; layers: Layers; bottom: Bottom; topLeft?: ReactNode }) {
   const d = res.truth;
   const ins = res.ins;
   const g = res.gps;
   const dur = res.meta.duration_s;
   const gt = useMemo(() => g.t.filter((_, i) => g.valid[i]), [g]);
   const gv = useMemo(() => <T,>(a: T[]) => a.filter((_, i) => g.valid[i]), [g]);
+  const tk = res.tracker.track;
+  const rm = res.tracker.meas;
+  const nR = res.tracker.sites.length;
+  /** radar measurements split per site */
+  const byR = useMemo(() => Array.from({ length: nR }, (_, k) => rm.rid.map((r, i) => (r === k ? i : -1)).filter((i) => i >= 0)), [rm, nR]);
 
   const alt = useMemo(() => {
     const L: Layer[] = [];
     if (layers.truth) L.push({ name: "truth", t: d.t, y: d.z, color: C.truth });
     if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins.z, color: C.ins, width: 1.3 });
     if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g.z), color: C.gps, mode: "markers", size: 3 });
+    if (layers.radar) L.push({ name: "radar", t: rm.t, y: rm.z, color: C.radar, mode: "markers", size: 3 });
+    if (layers.track) L.push({ name: "track", t: d.t, y: tk.z, color: C.track, width: 1.3 });
     const top = Math.max(...d.z, 1);
     return { L, range: [-0.1 * top, 1.25 * top] as [number, number] };
-  }, [d, ins, g, gt, gv, layers]);
+  }, [d, ins, g, gt, gv, layers, rm, tk]);
 
   const panels: Panel[] = useMemo(() => {
-    const att = (k: "roll" | "pitch" | "yaw", gk: "roll" | "fpa" | "course"): Layer[] => {
+    const att = (k: "roll" | "pitch" | "yaw", gk: "roll" | "fpa" | "course", tkk: "roll" | "pitch" | "yaw"): Layer[] => {
       const L: Layer[] = [];
       if (layers.truth) L.push({ name: "truth", t: d.t, y: d[k], color: C.truth });
       if (layers.ins) L.push({ name: "IMU only (gyro)", t: d.t, y: ins[k], color: C.ins, width: 1.3 });
       if (layers.gps) L.push({ name: "from GPS velocity", t: gt, y: gv(g[gk]), color: C.gps, mode: "markers", size: 3 });
+      if (layers.track) L.push({ name: "from track velocity", t: d.t, y: tk[tkk], color: C.track, width: 1.2 });
       return L;
     };
     const it = res.imu.t;
@@ -47,8 +58,16 @@ export default function Monitor({ res, layers, bottom }: { res: RunResult; layer
       const L: Layer[] = [];
       if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.ins });
       if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g[k]).map((v) => Math.max(Math.abs(v), 0.01)), color: C.gps, width: 1 });
+      if (layers.track) L.push({ name: "tracker", t: d.t, y: tk[k].map((v) => (v == null ? null : Math.max(Math.abs(v), 0.01))), color: C.track, width: 1.2 });
       return L;
     };
+    /** one layer per radar: measured (dots) and the true value at the same instants (line) */
+    const raw = (k: "r" | "az" | "el" | "rdot", scale = 1): Layer[] => byR.flatMap((ix, j) => [
+      ...(layers.truth ? [{ name: `R${j + 1} true`, t: ix.map((i) => rm.t[i]), y: ix.map((i) => rm[`${k}_true`][i] * scale), color: C.truth, width: 1 }] : []),
+      { name: `R${j + 1}`, t: ix.map((i) => rm.t[i]), y: ix.map((i) => rm[k][i] * scale), color: RADAR_COLORS[j], mode: "markers" as const, size: 3 },
+    ]);
+    const dof = res.tracker.stats.nis_dof;
+    const [lo, hi] = CHI2_95[dof] ?? [0, 0];
     const wrap = (e: number) => (e > 180 ? e - 360 : e < -180 ? e + 360 : e);
     switch (bottom) {
       case "rates": return [
@@ -72,26 +91,46 @@ export default function Monitor({ res, layers, bottom }: { res: RunResult; layer
         { key: "wy", title: "gyro y (pitch rate)", unit: "deg/s", layers: sig("wy") },
         { key: "wz", title: "gyro z (yaw rate)", unit: "deg/s", layers: sig("wz") },
       ];
+      case "radar": return [
+        { key: "rr", title: "range", unit: "km", layers: raw("r", 0.001) },
+        { key: "raz", title: "azimuth", unit: "deg", layers: raw("az"), wrap360: true },
+        { key: "rel", title: "elevation", unit: "deg", layers: raw("el") },
+      ];
+      case "quality": return [
+        { key: "rd", title: "range rate (Doppler)", unit: "m/s", layers: raw("rdot") },
+        { key: "nis", title: `NIS per measurement (95 % band, ${dof} values)`, unit: "-", log: true, layers: [
+          { name: "NIS", t: rm.t, y: rm.nis.map((v) => (v == null ? null : Math.max(v, 1e-3))), color: C.radar, mode: "markers", size: 3 },
+          { name: "2.5 %", t: [0, dur], y: [lo, lo], color: "#94a3b8", dash: "dash", width: 1 },
+          { name: "97.5 %", t: [0, dur], y: [hi, hi], color: "#94a3b8", dash: "dash", width: 1 },
+        ] },
+        { key: "sig", title: "track uncertainty (1 sigma)", unit: "m", log: true, layers: [
+          { name: "horizontal", t: d.t, y: tk.sig_h, color: C.track, width: 1.4 },
+          { name: "vertical", t: d.t, y: tk.sig_v, color: "#fda4af", width: 1.2, dash: "dot" },
+        ] },
+      ];
       case "errors": return [
         { key: "eh", title: "horizontal position error", unit: "m", log: true, layers: pos("err_h") },
         { key: "ev", title: "vertical position error", unit: "m", log: true, layers: pos("err_v") },
-        { key: "ea", title: "IMU-only attitude error", unit: "deg", layers: layers.ins ? [
+        !layers.ins && layers.track ? { key: "e3", title: "track error vs its own 3 sigma", unit: "m", log: true, layers: [
+          { name: "horizontal error", t: d.t, y: tk.err_h.map((v) => (v == null ? null : Math.max(v, 0.01))), color: C.track, width: 1.2 },
+          { name: "3 sigma (filter's claim)", t: d.t, y: tk.sig_h.map((v) => (v == null ? null : 3 * v)), color: "#e2e8f0", dash: "dash", width: 1.2 },
+        ] } : { key: "ea", title: "IMU-only attitude error", unit: "deg", layers: layers.ins ? [
           { name: "roll", t: d.t, y: ins.roll.map((v, i) => v - d.roll[i]), color: "#f472b6", width: 1.3 },
           { name: "pitch", t: d.t, y: ins.pitch.map((v, i) => v - d.pitch[i]), color: "#a78bfa", width: 1.3 },
           { name: "yaw", t: d.t, y: ins.yaw.map((v, i) => wrap(v - d.yaw[i])), color: C.ins, width: 1.3 }] : [] },
       ];
       default: return [
-        { key: "roll", title: "roll", unit: "deg", layers: att("roll", "roll") },
-        { key: "pitch", title: "pitch", unit: "deg", layers: att("pitch", "fpa") },
-        { key: "yaw", title: "yaw (heading)", unit: "deg", layers: att("yaw", "course"), wrap360: true },
+        { key: "roll", title: "roll", unit: "deg", layers: att("roll", "roll", "roll") },
+        { key: "pitch", title: "pitch", unit: "deg", layers: att("pitch", "fpa", "pitch") },
+        { key: "yaw", title: "yaw (heading)", unit: "deg", layers: att("yaw", "course", "yaw"), wrap360: true },
       ];
     }
-  }, [bottom, layers, d, ins, g, gt, gv, res.imu]);
+  }, [bottom, layers, d, ins, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
 
   return (
     <div className="monitor">
       <div className="mon-grid">
-        <VehicleView truth={d} vehicle={res.meta.vehicle_spec} cruiseAlt={res.meta.cruise_alt_m} phases={res.meta.phases} />
+        {topLeft ?? <VehicleView truth={d} vehicle={res.meta.vehicle_spec} cruiseAlt={res.meta.cruise_alt_m} phases={res.meta.phases} />}
         <Traj3D res={res} layers={layers} />
         <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} />
         {panels.map((p) => <TimePlot key={p.key} title={p.title} unit={p.unit} layers={p.layers} duration={dur} wrap360={p.wrap360} yRange={p.yRange} log={p.log} />)}

@@ -16,7 +16,7 @@ class Clock {
   subscribe(fn: Listener): () => void { this.ls.add(fn); return () => { this.ls.delete(fn); }; }
   private emit() { this.ls.forEach((f) => f()); }
 
-  load(duration: number) { this.duration = duration; this.t = 0; this.emit(); }
+  load(duration: number, keepTime = false) { this.duration = duration; this.t = keepTime ? Math.min(this.t, duration) : 0; this.emit(); }
   seek(t: number) { this.t = Math.min(Math.max(t, 0), this.duration); this.emit(); }
   setSpeed(s: number) { this.speed = s; this.emit(); }
   play() {

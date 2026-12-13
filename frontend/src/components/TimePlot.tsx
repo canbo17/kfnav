@@ -6,18 +6,18 @@ import { useEffect, useMemo, useRef } from "react";
 import { clock } from "../lib/playback";
 import Plot from "./Plot";
 
-export interface Layer { name: string; t: number[]; y: number[]; color: string; dash?: string; width?: number; mode?: "lines" | "markers" }
+export interface Layer { name: string; t: number[]; y: (number | null)[]; color: string; dash?: string; width?: number; mode?: "lines" | "markers"; size?: number }
 
-interface Props { title: string; unit: string; layers: Layer[]; duration: number; wrap360?: boolean }
+interface Props { title: string; unit: string; layers: Layer[]; duration: number; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
 
-export default function TimePlot({ title, unit, layers, duration, wrap360 }: Props) {
+export default function TimePlot({ title, unit, layers, duration, wrap360, yRange, log }: Props) {
   const div = useRef<HTMLDivElement | null>(null);
   const data = useMemo(() => layers.map((l) => ({
     type: "scattergl", mode: l.mode ?? "lines", name: l.name, x: l.t,
     // break the line at the 0/360 jump instead of drawing a vertical stroke
-    y: wrap360 ? l.y.map((v, i) => (i > 0 && Math.abs(v - l.y[i - 1]) > 180 ? null : v)) : l.y,
+    y: wrap360 ? l.y.map((v, i) => (v != null && i > 0 && l.y[i - 1] != null && Math.abs(v - (l.y[i - 1] as number)) > 180 ? null : v)) : l.y,
     line: { color: l.color, width: l.width ?? 1.6, dash: l.dash ?? "solid" },
-    marker: { color: l.color, size: 4 },
+    marker: { color: l.color, size: l.size ?? 4 },
     hovertemplate: `%{y:.2f} ${unit}<extra>${l.name}</extra>`,
   })), [layers, unit, wrap360]);
   const layout = useMemo(() => ({
@@ -25,10 +25,10 @@ export default function TimePlot({ title, unit, layers, duration, wrap360 }: Pro
     showlegend: layers.length > 1,
     legend: { orientation: "h", x: 0, y: 1.02, yanchor: "bottom", font: { size: 10 } },
     xaxis: { title: { text: "time (s)", font: { size: 10 }, standoff: 2 }, range: [0, duration], gridcolor: "#1f2b3d" },
-    yaxis: { title: { text: `${title} (${unit})`, font: { size: 10 } }, gridcolor: "#1f2b3d", ...(wrap360 ? { range: [0, 360], dtick: 90 } : {}) },
+    yaxis: { title: { text: `${title} (${unit})`, font: { size: 10 } }, gridcolor: "#1f2b3d", ...(wrap360 ? { range: [0, 360], dtick: 90 } : {}), ...(yRange ? { range: yRange } : {}), ...(log ? { type: "log" } : {}) },
     shapes: [cursor(clock.t), shade(clock.t, duration)],
     hovermode: "x",
-  }), [layers.length, title, unit, duration, wrap360]);
+  }), [layers.length, title, unit, duration, wrap360, yRange?.[0], yRange?.[1], log]);
 
   useEffect(() => {
     let last = 0;

@@ -1,19 +1,22 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
-import { BookOpen, Crosshair, Gauge, Map as MapIcon, Plane, Radar } from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { api, type Presets, type RunResult } from "./api";
+import { BookOpen, Crosshair, Gauge, Map as MapIcon, Plane, Radar, Satellite } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, type Presets, type RunResult, type SensorConfig } from "./api";
+import type { Bottom, Layers } from "./lib/layers";
 import BrandName from "./components/BrandName";
 import { clock } from "./lib/playback";
 import GuideView from "./views/GuideView";
 import MissionView, { type Mission } from "./views/MissionView";
 import Monitor from "./views/Monitor";
+import { GpsSide, ImuSide, LayerBox } from "./views/SensorSides";
 import { ComingSide, FlightSide } from "./views/SidePanels";
 
-type Tab = "mission" | "flight" | "imu" | "radar" | "kf" | "guide";
+type Tab = "mission" | "flight" | "imu" | "gps" | "radar" | "kf" | "guide";
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: "mission", label: "Mission", icon: <MapIcon size={15} /> },
   { id: "flight", label: "Flight", icon: <Plane size={15} /> },
   { id: "imu", label: "IMU", icon: <Gauge size={15} /> },
+  { id: "gps", label: "GPS", icon: <Satellite size={15} /> },
   { id: "radar", label: "Radar", icon: <Radar size={15} /> },
   { id: "kf", label: "Kalman Filter", icon: <Crosshair size={15} /> },
   { id: "guide", label: "Guide", icon: <BookOpen size={15} /> },
@@ -30,25 +33,52 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fly = useCallback(async (m: Mission, go: boolean) => {
+  const [sensors, setSensors] = useState<SensorConfig | null>(null);
+  // each tab remembers its own layer switches
+  const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
+    flight: { truth: true, ins: false, gps: false }, imu: { truth: true, ins: true, gps: false },
+    gps: { truth: true, ins: false, gps: true }, radar: { truth: true, ins: false, gps: false },
+    kf: { truth: true, ins: false, gps: true },
+  });
+  const layers = layersBy[tab] ?? { truth: true, ins: false, gps: false };
+  const setLayers = (l: Layers) => setLayersBy({ ...layersBy, [tab]: l });
+  const [bottom, setBottom] = useState<Partial<Record<Tab, Bottom>>>({ imu: "errors", gps: "attitude" });
+  const seq = useRef(0);
+
+  /** mode "fly": new flight from the Mission tab; "sensors": same flight, new sensor settings
+   *  (keeps the playback time and play state) */
+  const run = useCallback(async (m: Mission, s: SensorConfig, mode: "init" | "fly" | "sensors") => {
+    const my = ++seq.current;
     setBusy(true); setError(null);
     try {
-      const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides });
-      clock.pause();
+      const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps });
+      if (my !== seq.current) return; // a newer request superseded this one
+      const playing = clock.playing;
+      if (mode !== "sensors") clock.pause();
       setRes(r);
-      clock.load(r.meta.duration_s);
-      if (go) { setTab("flight"); clock.play(); }
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      clock.load(r.meta.duration_s, mode === "sensors");
+      if (mode === "fly") { setTab("flight"); clock.play(); } else if (playing && mode === "sensors") clock.play();
+    } catch (e) { if (my === seq.current) setError((e as Error).message); } finally { if (my === seq.current) setBusy(false); }
   }, [setTab]);
 
   useEffect(() => {
     api.presets().then((p) => {
       setPresets(p);
       const m = { vehicle: p.default_vehicle, route: p.missions[p.default_vehicle], overrides: {} };
-      setMission(m);
-      void fly(m, false);
+      const s: SensorConfig = { seed: 1, imu: { noise: true, grade: p.default_imu_grade, overrides: {} }, gps: { noise: true, ...p.gps_default } };
+      setMission(m); setSensors(s);
+      void run(m, s, "init");
     }).catch(() => setOffline(true));
-  }, [fly]);
+  }, [run]);
+
+  // sensor settings changed: re-run the same flight (debounced while typing)
+  const firstSensors = useRef(true);
+  useEffect(() => {
+    if (!sensors || !mission) return;
+    if (firstSensors.current) { firstSensors.current = false; return; }
+    const id = window.setTimeout(() => void run(mission, sensors, "sensors"), 250);
+    return () => clearTimeout(id);
+  }, [sensors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -60,10 +90,12 @@ export default function App() {
   }, []);
 
   const side = (() => {
-    if (!res) return null;
+    if (!res || !presets || !sensors) return null;
+    const box = (opts: Bottom[]) => <LayerBox layers={layers} setLayers={setLayers} bottom={bottom[tab] ?? "attitude"} setBottom={(b) => setBottom({ ...bottom, [tab]: b })} options={opts} />;
     switch (tab) {
-      case "flight": return <FlightSide res={res} />;
-      case "imu": return <ComingSide step={2} title="IMU" items={["IMU noise on / off (master switch)", "grade preset: ideal, navigation, tactical, industrial MEMS, consumer MEMS", "white noise (VRW / ARW), turn-on bias, bias random walk, scale factor", "panels: accelerometer / gyro truth vs measured", "IMU-only dead reckoning drift, gyro-only attitude"]} />;
+      case "flight": return <><FlightSide res={res} />{box(["attitude"])}</>;
+      case "imu": return <><ImuSide presets={presets} cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "accel", "gyro", "errors"])}</>;
+      case "gps": return <><GpsSide cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "errors"])}</>;
       case "radar": return <ComingSide step={3} title="Radar (Quality of State)" items={["radar site on the map, rate (default 1 Hz)", "radar noise on / off; range, azimuth, elevation, range-rate sigmas", "coverage: max range, min elevation, horizon, dropouts, outage windows", "panels: range / az / el / range-rate truth vs measured", "measurement points with their quality ellipses in 3D"]} />;
       case "kf": return <ComingSide step={4} title="Kalman filter" items={["F1 radar-only KF (constant velocity)", "F2 IMU-driven KF + radar (with accelerometer bias)", "F3 EKF on raw radar range / angles (step 5)", "tuning: Q, R, P0 scale knobs", "error vs time with +/-3 sigma, RMSE table, NIS / NEES consistency"]} />;
       default: return null;
@@ -77,14 +109,14 @@ export default function App() {
         <nav className="tabs">
           {TABS.map((t) => <button key={t.id} className={tab === t.id ? "on" : ""} onClick={() => setTab(t.id)}>{t.icon}{t.label}</button>)}
         </nav>
-        <div className="top-right muted small">{presets ? `v${presets.version}` : ""}</div>
+        <div className="top-right muted small">{busy && res ? "computing..." : ""} {presets ? `v${presets.version}` : ""}</div>
       </header>
       {offline ? (
         <div className="empty big">Backend not reachable. Start it with <code>kfnav serve</code> and reload.</div>
       ) : !presets || !mission ? (
         <div className="empty">Loading...</div>
       ) : tab === "mission" ? (
-        <MissionView presets={presets} mission={mission} setMission={setMission} res={res} busy={busy} error={error} onFly={() => void fly(mission, true)} />
+        <MissionView presets={presets} mission={mission} setMission={setMission} res={res} busy={busy} error={error} onFly={() => sensors && void run(mission, sensors, "fly")} />
       ) : tab === "guide" ? (
         <GuideView />
       ) : !res ? (
@@ -92,7 +124,7 @@ export default function App() {
       ) : (
         <div className="split">
           <aside className="side">{side}</aside>
-          <Monitor res={res} />
+          <Monitor res={res} layers={layers} bottom={bottom[tab] ?? "attitude"} />
         </div>
       )}
     </div>

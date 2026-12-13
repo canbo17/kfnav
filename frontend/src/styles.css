@@ -157,7 +157,7 @@ progress { accent-color: var(--accent); height: 6px; }
 .warn-text { color: var(--warn); font-size: 12px; margin: 0; }
 .plan { margin: 0; padding-left: 18px; }
 .map-main { flex: 1; min-width: 0; position: relative; }
-.mission-map { position: absolute; inset: 0; }
+.map-main .mission-map { position: absolute; inset: 0; width: 100%; height: 100%; } /* beats .maplibregl-map { position: relative } */
 .wp-list { display: flex; flex-direction: column; gap: 4px; }
 .wp { display: grid; grid-template-columns: 24px 1fr 1fr 28px; gap: 5px; align-items: center; }
 .wp input { padding: 3px 6px; font-size: 12px; }
@@ -194,3 +194,7 @@ progress { accent-color: var(--accent); height: 6px; }
 .guide h2 { font-size: 20px; margin: 0 0 10px; }
 .guide h3 { font-size: 15px; margin: 22px 0 6px; color: #7dd3fc; }
 code { background: #0b1324; border: 1px solid var(--line2); border-radius: 5px; padding: 1px 5px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+.ctl-full { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.ctl-grid.dim { opacity: .45; }
+.side label > input[type="number"] { margin-top: 2px; }

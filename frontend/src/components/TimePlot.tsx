@@ -4,6 +4,7 @@
 import Plotly from "plotly.js-dist-min";
 import { useEffect, useMemo, useRef } from "react";
 import { clock } from "../lib/playback";
+import { ab } from "./Abbr";
 import Plot from "./Plot";
 
 export interface Layer { name: string; t: number[]; y: (number | null)[]; color: string; dash?: string; width?: number; mode?: "lines" | "markers"; size?: number; legend?: boolean }
@@ -23,8 +24,9 @@ export default function TimePlot({ title, unit, layers, duration, wrap360, yRang
   })), [layers, unit, wrap360]);
   const layout = useMemo(() => ({
     margin: { l: 46, r: 10, t: 8, b: 28 },
-    showlegend: layers.length > 1,
-    legend: { orientation: "h", x: 0, y: 1.02, yanchor: "bottom", font: { size: 10 } },
+    showlegend: layers.length > 0,
+    // "constant": legend symbols at a fixed, readable size (small dots in the plot stay small)
+    legend: { orientation: "h", x: 0, y: 1.02, yanchor: "bottom", font: { size: 10 }, itemsizing: "constant" },
     xaxis: { title: { text: "time (s)", font: { size: 10 }, standoff: 2 }, range: [0, duration], gridcolor: "#1f2b3d" },
     yaxis: { title: { text: `${title} (${unit})`, font: { size: 10 } }, gridcolor: "#1f2b3d", ...(wrap360 ? { range: [0, 360], dtick: 90 } : {}), ...(yRange ? { range: yRange } : {}), ...(log ? { type: "log" } : {}) },
     shapes: [cursor(clock.t), shade(clock.t, duration)],
@@ -49,7 +51,7 @@ export default function TimePlot({ title, unit, layers, duration, wrap360, yRang
 
   return (
     <div className="panel">
-      <div className="panel-title">{title}</div>
+      <div className="panel-title"><span>{ab(title)}</span></div>
       <Plot className="plot fill" data={data} layout={layout} onReady={(d) => { div.current = d; }}
         config={{ displayModeBar: false }}
         onClick={(pt) => { if (typeof pt.x === "number") clock.seek(pt.x); }} />

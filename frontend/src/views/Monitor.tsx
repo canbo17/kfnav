@@ -107,10 +107,13 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
           { name: "2.5 %", t: [0, dur], y: [lo, lo], color: "#94a3b8", dash: "dash", width: 1 },
           { name: "97.5 %", t: [0, dur], y: [hi, hi], color: "#94a3b8", dash: "dash", width: 1 },
         ] },
-        { key: "sig", title: "track uncertainty (1 sigma)", unit: "m", log: true, layers: [
-          { name: "horizontal", t: d.t, y: tk.sig_h, color: C.track, width: 1.4 },
-          { name: "vertical", t: d.t, y: tk.sig_v, color: "#fda4af", width: 1.2, dash: "dot" },
-        ] },
+        res.meta.tracker_spec.model === "imm"
+          ? { key: "mu", title: "IMM: maneuver model probability", unit: "-", yRange: [-0.05, 1.05], layers: [
+            { name: "P(maneuver)", t: d.t, y: tk.mu_maneuver, color: C.track, width: 1.4 }] }
+          : { key: "sig", title: "track uncertainty (1 sigma)", unit: "m", log: true, layers: [
+            { name: "horizontal", t: d.t, y: tk.sig_h, color: C.track, width: 1.4 },
+            { name: "vertical", t: d.t, y: tk.sig_v, color: "#fda4af", width: 1.2, dash: "dot" },
+          ] },
       ];
       case "velocity": {
         // ground speed / climb rate: truth line, track line, GPS dots; error = |v_est - v_true| (3D)

@@ -62,13 +62,34 @@ export default function TrackerPanel({ cfg, setCfg, res, layers, setLayers, bott
       </Collapse>
 
       <Collapse id="tracker" title="Tracker EKF">
-        <p className="hint">The tracker only sees the dots. It assumes the aircraft flies at nearly constant velocity and treats every turn or climb as random acceleration of size <b>maneuver noise</b>. Each radar measurement corrects the guess through the radar geometry (an extended Kalman filter: the measurement is a nonlinear function of the position).</p>
+        <p className="hint">The tracker only sees the dots. It assumes the aircraft flies at nearly constant velocity and treats every turn or climb as random acceleration (the <b>maneuver noise</b>). Each radar measurement corrects that guess through the radar geometry (an EKF: the measurement is a nonlinear function of the position).</p>
+        <label className="ctl-full">motion model
+          <select value={tc.tracker.model} onChange={(e) => setT({ model: e.target.value as TrackerSpec["model"] })}>
+            <option value="imm">IMM: quiet + maneuver models (recommended)</option>
+            <option value="cv">single model (one maneuver noise)</option>
+          </select>
+        </label>
+        {tc.tracker.model === "imm" ? (
+          <>
+            <div className="ctl-grid">
+              <Num label="quiet model m/s²" value={tc.tracker.sigma_quiet} step={0.1} set={(x) => setT({ sigma_quiet: x })} title="straight, level flight: small = smooth" />
+              <Num label="maneuver model m/s²" value={tc.tracker.sigma_maneuver} step={0.5} set={(x) => setT({ sigma_maneuver: x })} title="turns and climbs: large = no lag" />
+            </div>
+            <p className="hint">One maneuver noise cannot be right everywhere: small is smooth but lags in turns, large follows turns but is noisy. The IMM runs both filters side by side and weights them by how well each predicted the latest measurement, so it is quiet in straight flight and quick in turns. The <b>Doppler & quality</b> row shows which one it trusts.</p>
+          </>
+        ) : (
+          <>
+            <div className="ctl-grid">
+              <Num label="maneuver noise m/s²" value={tc.tracker.sigma_a} step={0.5} set={(x) => setT({ sigma_a: x })} title="small = smooth but lags in turns, large = follows turns but noisy" />
+            </div>
+            <p className="hint">Try 0.3 (smooth, overshoots every turn, NIS jumps) and 3 (follows turns, noisy velocity and climb rate). Then switch back to IMM.</p>
+          </>
+        )}
         <div className="ctl-grid">
-          <Num label="maneuver noise m/s²" value={tc.tracker.sigma_a} step={0.5} set={(x) => setT({ sigma_a: x })} title="process noise: small = smooth but lags in turns, large = follows turns but noisy" />
           <Num label="drop track after s" value={tc.tracker.drop_s} step={5} set={(x) => setT({ drop_s: x })} />
         </div>
         <Switch label="use Doppler" on={tc.tracker.use_doppler} set={(x) => setT({ use_doppler: x })} hint="range rate measures velocity along the line of sight directly" />
-        <p className="hint">Try: maneuver noise 0.3 (the track overshoots every turn), 30 (it gets noisy), Doppler off (the velocity converges slower).</p>
+        <p className="hint">Vertical is the weak axis: ground radars see the aircraft only a few degrees above the horizon, so elevation noise is large in metres and Doppler hardly sees vertical motion. Raise a radar's view (closer to the route) to improve it.</p>
       </Collapse>
 
       <Collapse id="trk-stats" title="This run">

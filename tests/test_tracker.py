@@ -70,3 +70,16 @@ def test_service_tracker_output() -> None:
     r2 = service.run({"vehicle": "uav", "tracker": {
         "radars": [[35.06, -117.75]], "radar": {"sigma_r": 1.0}, "noise": False}})
     assert len(r2["tracker"]["sites"]) == 1 and r2["meta"]["radar_spec"]["sigma_r"] == 1.0
+
+
+def test_imm_quieter_than_single_model_and_consistent() -> None:
+    def vz_rms(trk: dict, r: dict) -> float:
+        a = np.array([np.nan if v is None else v for v in trk["track"]["vz"]], float)
+        return float(np.sqrt(np.nanmean((a - np.array(r["truth"]["vz"])) ** 2)))
+
+    imm = service.run({"vehicle": "uav"})
+    cv = service.run({"vehicle": "uav", "tracker": {"tracker": {"model": "cv", "sigma_a": 3.0}}})
+    assert vz_rms(imm["tracker"], imm) < 0.6 * vz_rms(cv["tracker"], cv)
+    assert 2.5 < imm["tracker"]["stats"]["mean_nis"] < 5.5
+    mu = [m for m in imm["tracker"]["track"]["mu_maneuver"] if m is not None]
+    assert max(mu) > 0.5 and min(mu) < 0.2  # it does switch between the models

@@ -229,7 +229,8 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
     terr = trk.x[:, :3] - p
     on = trk.status > 0
     firm = trk.status == 1
-    t_roll, t_pitch, t_yaw = attitude.from_velocity(trk.t, np.nan_to_num(trk.x[:, 3:]), on)
+    t_roll, t_pitch, t_yaw = attitude.from_velocity(trk.t, np.nan_to_num(trk.x[:, 3:]), on,
+                                                    smooth_s=3.0)
     sig_h = np.sqrt(trk.p_pos[:, 0, 0] + trk.p_pos[:, 1, 1])
     zt, zm = rm.z_true, rm.z
     track_out = {
@@ -250,6 +251,7 @@ def run(cfg: dict[str, Any]) -> dict[str, Any]:
             "sig_h": _r(sig_h, 2), "sig_v": _r(trk.sd[:, 2], 2),
             "err_h": _r(np.hypot(terr[:, 0], terr[:, 1]), 2), "err_v": _r(terr[:, 2], 2),
             "status": [int(x) for x in trk.status],
+            "mu_maneuver": _r(trk.mu_maneuver, 3),
             "roll": _r(deg(t_roll), 3), "pitch": _r(deg(t_pitch), 3),
             "yaw": _r(deg(t_yaw) % 360.0, 3),
         },

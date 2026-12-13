@@ -21,7 +21,10 @@ export interface RadarSpec {
   rate_hz: number; sigma_r: number; sigma_az_mrad: number; sigma_el_mrad: number; sigma_rdot: number;
   max_range_km: number; min_el_deg: number; pd: number;
 }
-export interface TrackerSpec { sigma_a: number; use_doppler: boolean; coast_s: number; drop_s: number; init_speed_sigma: number }
+export interface TrackerSpec {
+  model: "imm" | "cv"; sigma_a: number; sigma_quiet: number; sigma_maneuver: number; quiet_hold_s: number; maneuver_hold_s: number;
+  use_doppler: boolean; coast_s: number; drop_s: number; init_speed_sigma: number;
+}
 export interface TrackerConfig {
   noise: boolean; radars: [number, number][] | null; // null = default sites from the route
   mast_m: number; radar: RadarSpec; tracker: TrackerSpec;
@@ -73,7 +76,7 @@ export interface TrackerOut {
   };
   track: {
     x: N; y: N; z: N; vx: N; vy: N; vz: N; sig_h: N; sig_v: N; err_h: N; err_v: N;
-    status: number[]; roll: N; pitch: N; yaw: N;
+    status: number[]; mu_maneuver: N; roll: N; pitch: N; yaw: N;
   };
   stats: {
     measurements: number; scans_in_coverage: number; rms_h: number | null; rms_v: number | null;

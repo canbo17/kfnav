@@ -226,3 +226,13 @@ code { background: #0b1324; border: 1px solid var(--line2); border-radius: 5px; 
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .kv b.warn { color: #fbbf24; }
 .err-box { background: #3b1219; border: 1px solid #7f1d1d; color: #fecaca; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
+
+/* acronym hints */
+abbr.ab { text-decoration: underline dotted rgba(148,163,184,.7); text-underline-offset: 2px; cursor: help; position: relative; }
+abbr.ab:hover::after {
+  content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 4px); z-index: 60;
+  width: max-content; max-width: 240px; white-space: normal; text-transform: none; letter-spacing: 0;
+  background: #0f172a; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px;
+  padding: 6px 8px; font: 400 11.5px/1.35 system-ui, sans-serif; box-shadow: 0 6px 18px rgba(0,0,0,.45); pointer-events: none;
+}
+.panel-title abbr.ab:hover::after { top: calc(100% + 2px); }

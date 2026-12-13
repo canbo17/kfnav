@@ -3,6 +3,7 @@
 import { ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { ImuParam, Presets, RunResult, SensorConfig } from "../api";
+import { ab } from "../components/Abbr";
 import { mem } from "../lib/mem";
 import { BOTTOM_LABEL, bottomOptions, COLORS, LAYER_LABEL, type Bottom, type LayerKey, type Layers } from "../lib/layers";
 
@@ -13,9 +14,9 @@ export function Collapse({ id, title, badge, children, start = true }: { id: str
   return (
     <section className={`fold ${open ? "open" : ""}`}>
       <button className="fold-head" onClick={toggle} aria-expanded={open}>
-        <ChevronRight size={14} className="fold-chev" /><h4>{title}</h4>{badge}
+        <ChevronRight size={14} className="fold-chev" /><h4>{ab(title)}</h4>{badge}
       </button>
-      {open && <div className="fold-body">{children}</div>}
+      {open && <div className="fold-body">{ab(children)}</div>}
     </section>
   );
 }

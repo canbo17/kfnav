@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import type { ImuParam, Presets, RunResult, SensorConfig } from "../api";
 import { ab } from "../components/Abbr";
 import { mem } from "../lib/mem";
+import { predict, useHorizon } from "../lib/predict";
 import { BOTTOM_LABEL, bottomOptions, COLORS, LAYER_LABEL, type Bottom, type LayerKey, type Layers } from "../lib/layers";
 
 /** A side-panel section that folds; open/closed is remembered for this page load. */
@@ -58,6 +59,7 @@ interface Props {
 /** Layer switches + bottom-row choice (the choices follow the layers that are on). */
 export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: { keys: LayerKey[]; layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void }) {
   const opts = bottomOptions(layers);
+  const horizon = useHorizon();
   return (
     <Collapse id="display" title="Display">
       {keys.map((k) => (
@@ -70,6 +72,12 @@ export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: {
         <span className="muted small">bottom row</span>
         <div className="seg small">{opts.map((o) => <button key={o} className={bottom === o ? "on" : ""} onClick={() => setBottom(o)}>{BOTTOM_LABEL[o]}</button>)}</div>
       </div>
+      {bottom === "prediction" && (
+        <>
+          <Num label="predict ahead (s)" value={horizon} step={1} min={0.1} set={predict.set} title="10 s = 10 radar scans at 1 Hz = 100 display samples" />
+          <p className="hint">At every moment each filter predicts where the aircraft will be <b>{horizon} s</b> later using its own state function (position + velocity x time, the constant-velocity model), with no new measurement. The plots show that prediction's error when the time comes, and a "no model" reference (assume it stays where it is). The 3D plot draws each prediction ahead as a dashed line.</p>
+        </>
+      )}
       {bottom === "errors" && <p className="hint">Errors: every source on the same logarithmic scale (each grid line is 10x), so metres and kilometres fit on one plot.</p>}
     </Collapse>
   );

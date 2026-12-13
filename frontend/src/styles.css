@@ -146,7 +146,7 @@ progress { accent-color: var(--accent); height: 6px; }
 
 /* ------------------------------------------------------------- kfnav layout */
 .split { display: flex; min-height: 0; }
-.side { width: 300px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; }
+.side { width: 360px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg2); padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; }
 .side section { display: flex; flex-direction: column; gap: 7px; }
 .side h4 { font-size: 10.5px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .side .seg { flex-wrap: wrap; }
@@ -254,3 +254,8 @@ abbr.ab:hover::after {
 .guide .gloss div { display: grid; grid-template-columns: 70px 1fr; gap: 8px; padding: 3px 0; }
 .guide .gloss dt { font-weight: 600; color: #e2e8f0; }
 .guide .gloss dd { margin: 0; color: #cbd5e1; }
+.guide .io-wrap { overflow-x: auto; }
+.guide table.io { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+.guide table.io th, .guide table.io td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.guide table.io th { color: #e2e8f0; background: #111a2b; }
+.guide table.io td:first-child { color: #e2e8f0; font-weight: 600; white-space: nowrap; }

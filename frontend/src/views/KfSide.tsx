@@ -58,8 +58,8 @@ export default function KfPanel({ cfg, setCfg, res, layers, setLayers, bottom, s
       <Collapse id="kf-methods" title="How the three estimates differ">
         <p className="hint"><b>Onboard</b> (light orange): the aircraft's own IMU + GPS filter. <b>Tracker</b> (red): the ground station's radar-only IMM tracker. Both are finished estimates with their own uncertainty.</p>
         <p className="hint"><b>Centralized</b> (magenta): one filter with all raw data (above). Best possible, but needs every raw measurement in one place.</p>
-        <p className="hint"><b>Track-to-track</b> (white): combine the two finished estimates, each weighted by the inverse of its uncertainty. Simple and common, but it assumes the two errors are independent; when they are not, it claims more certainty than it has.</p>
-        <p className="hint"><b>Covariance intersection</b> (grey): a safe blend for when the correlation is unknown. Never overconfident, a little pessimistic. The <b>consistency</b> bottom row shows how much it trusts the onboard estimate.</p>
+        <p className="hint"><b>Track-to-track</b> (brown): combine the two finished estimates, each weighted by the inverse of its uncertainty. Simple and common, but it assumes the two errors are independent; when they are not, it claims more certainty than it has.</p>
+        <p className="hint"><b>Covariance intersection</b> (yellow): a safe blend for when the correlation is unknown. Never overconfident, a little pessimistic. The <b>consistency</b> bottom row shows how much it trusts the onboard estimate.</p>
       </Collapse>
     </>
   );

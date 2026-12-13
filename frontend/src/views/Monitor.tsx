@@ -7,6 +7,7 @@ import PlaybackBar from "../components/PlaybackBar";
 import TimePlot, { type Layer } from "../components/TimePlot";
 import Traj3D from "../components/Traj3D";
 import VehicleView from "../components/VehicleView";
+import { predError, useHorizon, type Est } from "../lib/predict";
 import { COLORS as C, RADAR_COLORS, type Bottom, type Layers } from "../lib/layers";
 
 interface Panel { key: string; title: string; unit: string; layers: Layer[]; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
@@ -23,6 +24,7 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
   const gt = useMemo(() => g.t.filter((_, i) => g.valid[i]), [g]);
   const gv = useMemo(() => <T,>(a: T[]) => a.filter((_, i) => g.valid[i]), [g]);
   const tk = res.tracker.track;
+  const horizon = useHorizon();
   const rm = res.tracker.meas;
   const nR = res.tracker.sites.length;
   /** fused estimates that are switched on (Kalman Filter tab) */
@@ -145,6 +147,24 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
           { key: "ve", title: "velocity error (3D)", unit: "m/s", log: true, layers: err },
         ];
       }
+      case "prediction": {
+        const est: { name: string; e: Est; color: string }[] = [
+          ...(layers.nav ? [{ name: "IMU + GPS", e: nav as Est, color: C.nav }] : []),
+          ...(layers.track ? [{ name: "tracker", e: tk as Est, color: C.track }] : []),
+          ...fused.map((f) => ({ name: f.name, e: f.e as Est, color: f.color })),
+        ];
+        const rate = res.meta.display_rate_hz;
+        const pe = est.map((x) => ({ ...x, p: predError(x.e, d.x, d.y, d.z, d.t, horizon, rate) }));
+        const hold = est.length ? predError(est[0].e, d.x, d.y, d.z, d.t, horizon, rate, true) : null;
+        return [
+          { key: "ph", title: `${horizon} s ahead: horizontal prediction error`, unit: "m", log: true, layers: pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.eh, color: x.color, width: 1.2 })) },
+          { key: "pv", title: `${horizon} s ahead: vertical prediction error`, unit: "m", log: true, layers: pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.ev, color: x.color, width: 1.2 })) },
+          { key: "pm", title: `does the model help? (${est[0]?.name ?? "-"})`, unit: "m", log: true, layers: est.length && hold ? [
+            { name: "constant-velocity prediction", t: pe[0].p.t, y: pe[0].p.eh, color: est[0].color, width: 1.3 },
+            { name: "no model (stays put)", t: hold.t, y: hold.eh, color: "#64748b", width: 1.2, dash: "dot" },
+          ] : [] },
+        ];
+      }
       case "consistency": {
         const est: { name: string; e: EstOut; color: string }[] = [
           ...(layers.nav ? [{ name: "onboard", e: res.fusion.onboard, color: C.nav }] : []),
@@ -188,13 +208,13 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
         { key: "yaw", title: "yaw (heading)", unit: "deg", layers: att("yaw", "course", "yaw"), wrap360: true },
       ];
     }
-  }, [fused, bottom, layers, d, ins, nav, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
+  }, [horizon, fused, bottom, layers, d, ins, nav, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
 
   return (
     <div className="monitor">
       <div className="mon-grid">
         {topLeft ?? <VehicleView truth={d} vehicle={res.meta.vehicle_spec} cruiseAlt={res.meta.cruise_alt_m} phases={res.meta.phases} />}
-        <Traj3D res={res} layers={layers} />
+        <Traj3D res={res} layers={layers} horizon={bottom === "prediction" ? horizon : null} />
         <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} />
         {panels.map((p) => <TimePlot key={p.key} title={p.title} unit={p.unit} layers={p.layers} duration={dur} wrap360={p.wrap360} yRange={p.yRange} log={p.log} />)}
       </div>

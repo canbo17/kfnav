@@ -8,7 +8,7 @@ import { at } from "../lib/playback";
 import { useClock } from "../lib/useThrottled";
 import Plot from "./Plot";
 
-export default function Traj3D({ res, layers }: { res: RunResult; layers: Layers }) {
+export default function Traj3D({ res, layers, horizon = null }: { res: RunResult; layers: Layers; horizon?: number | null }) {
   const t = useClock(4);
   const d = res.truth;
   const km = useMemo(() => ({ x: d.x.map((v) => v / 1000), y: d.y.map((v) => v / 1000), z: d.z.map((v) => v / 1000) }), [d]);
@@ -51,8 +51,24 @@ export default function Traj3D({ res, layers }: { res: RunResult; layers: Layers
       const kk = (a: (number | null)[]) => a.slice(0, k + 1).map((v) => (v == null ? null : v / 1000));
       out.push({ type: "scatter3d", mode: "lines", name: key, x: kk(e.x), y: kk(e.y), z: kk(e.z), line: { color: COLORS[key], width: 3 }, hovertemplate: `${key}<extra></extra>` });
     }
+    if (horizon != null) {
+      // each filter's prediction ahead (dashed) and the true position at that time (hollow dot)
+      const kk = Math.min(k + Math.round(horizon * res.meta.display_rate_hz), d.t.length - 1);
+      const src: [boolean, { x: (number | null)[]; y: (number | null)[]; z: (number | null)[]; vx: (number | null)[]; vy: (number | null)[]; vz: (number | null)[] }, string][] = [
+        [layers.nav, res.nav, COLORS.nav], [layers.track, res.tracker.track, COLORS.track],
+        [layers.central, res.fusion.central, COLORS.central], [layers.t2t, res.fusion.t2t, COLORS.t2t], [layers.ci, res.fusion.ci, COLORS.ci]];
+      for (const [on, e, color] of src) {
+        const v = [e.x[k], e.y[k], e.z[k], e.vx[k], e.vy[k], e.vz[k]];
+        if (!on || v.some((q) => q == null)) continue;
+        const [x, y, z, vx, vy, vz] = v as number[];
+        out.push({ type: "scatter3d", mode: "lines+markers", name: "prediction", x: [x / 1000, (x + vx * horizon) / 1000], y: [y / 1000, (y + vy * horizon) / 1000], z: [z / 1000, (z + vz * horizon) / 1000],
+          line: { color, width: 4, dash: "dash" }, marker: { size: [0, 4], color }, hoverinfo: "skip" });
+      }
+      out.push({ type: "scatter3d", mode: "markers", name: "truth ahead", x: [d.x[kk] / 1000], y: [d.y[kk] / 1000], z: [d.z[kk] / 1000],
+        marker: { size: 5, color: "rgba(0,0,0,0)", line: { color: COLORS.truth, width: 2 } }, hoverinfo: "skip" });
+    }
     return out;
-  }, [res, layers, k, t]);
+  }, [res, layers, k, t, horizon, d]);
   const data = useMemo((): unknown[] => ([
     { type: "scatter3d", mode: "lines+markers", name: "planned route", x: route.map((p) => p[0] / 1000), y: route.map((p) => p[1] / 1000), z: route.map(() => 0),
       line: { color: "#64748b", width: 3, dash: "dash" }, marker: { size: 3, color: "#94a3b8" }, hoverinfo: "skip" },

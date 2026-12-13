@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
-import { BookOpen, Crosshair, Gauge, Map as MapIcon, Plane, Radar, Satellite } from "lucide-react";
+import { BookOpen, Crosshair, Map as MapIcon, Plane, Radar } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Presets, type RunResult, type SensorConfig } from "./api";
 import type { Bottom, Layers } from "./lib/layers";
@@ -8,23 +8,24 @@ import { clock } from "./lib/playback";
 import GuideView from "./views/GuideView";
 import MissionView, { type Mission } from "./views/MissionView";
 import Monitor from "./views/Monitor";
-import { ErrHint, GpsSide, ImuSide, LayerBox } from "./views/SensorSides";
-import { ComingSide, FlightSide } from "./views/SidePanels";
+import { bottomOptions, FlightPanel } from "./views/SensorSides";
+import { ComingSide } from "./views/SidePanels";
 
-type Tab = "mission" | "flight" | "imu" | "gps" | "radar" | "kf" | "guide";
+type Tab = "mission" | "flight" | "tracker" | "kf" | "guide";
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: "mission", label: "Mission", icon: <MapIcon size={15} /> },
   { id: "flight", label: "Flight", icon: <Plane size={15} /> },
-  { id: "imu", label: "IMU", icon: <Gauge size={15} /> },
-  { id: "gps", label: "GPS", icon: <Satellite size={15} /> },
-  { id: "radar", label: "Radar", icon: <Radar size={15} /> },
+  { id: "tracker", label: "Tracker", icon: <Radar size={15} /> },
   { id: "kf", label: "Kalman Filter", icon: <Crosshair size={15} /> },
   { id: "guide", label: "Guide", icon: <BookOpen size={15} /> },
 ];
 const isTab = (x: string): x is Tab => TABS.some((t) => t.id === x);
 
 export default function App() {
-  const [tab, setTabState] = useState<Tab>(() => { const h = location.hash.slice(1); return isTab(h) ? h : "mission"; });
+  const [tab, setTabState] = useState<Tab>(() => {
+    const h = location.hash.slice(1);
+    return isTab(h) ? h : ["imu", "gps"].includes(h) ? "flight" : "mission"; // old links: IMU / GPS live in Flight now
+  });
   const setTab = useCallback((t: Tab) => { setTabState(t); history.replaceState(null, "", `#${t}`); }, []);
   const [presets, setPresets] = useState<Presets | null>(null);
   const [offline, setOffline] = useState(false);
@@ -36,13 +37,15 @@ export default function App() {
   const [sensors, setSensors] = useState<SensorConfig | null>(null);
   // each tab remembers its own layer switches
   const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
-    flight: { truth: true, ins: false, gps: false }, imu: { truth: true, ins: true, gps: true },
-    gps: { truth: true, ins: false, gps: true }, radar: { truth: true, ins: false, gps: false },
+    flight: { truth: true, ins: false, gps: true }, tracker: { truth: true, ins: false, gps: false },
     kf: { truth: true, ins: false, gps: true },
   });
   const layers = layersBy[tab] ?? { truth: true, ins: false, gps: false };
   const setLayers = (l: Layers) => setLayersBy({ ...layersBy, [tab]: l });
-  const [bottom, setBottom] = useState<Partial<Record<Tab, Bottom>>>({ imu: "errors", gps: "attitude" });
+  const [bottomBy, setBottomBy] = useState<Partial<Record<Tab, Bottom>>>({});
+  // the choice falls back to attitude when its layer is switched off
+  const bottom: Bottom = (() => { const b = bottomBy[tab] ?? "attitude"; return bottomOptions(layers).includes(b) ? b : "attitude"; })();
+  const setBottom = (b: Bottom) => setBottomBy({ ...bottomBy, [tab]: b });
   const seq = useRef(0);
 
   /** mode "fly": new flight from the Mission tab; "sensors": same flight, new sensor settings
@@ -91,13 +94,10 @@ export default function App() {
 
   const side = (() => {
     if (!res || !presets || !sensors) return null;
-    const box = (opts: Bottom[]) => <LayerBox layers={layers} setLayers={setLayers} bottom={bottom[tab] ?? "attitude"} setBottom={(b) => setBottom({ ...bottom, [tab]: b })} options={opts} />;
     switch (tab) {
-      case "flight": return <><FlightSide res={res} />{box(["attitude", "rates", "motion"])}</>;
-      case "imu": return <><ImuSide presets={presets} cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "accel", "gyro", "errors"])}<ErrHint /></>;
-      case "gps": return <><GpsSide cfg={sensors} setCfg={setSensors} res={res} />{box(["attitude", "errors"])}<ErrHint /></>;
-      case "radar": return <ComingSide step={3} title="Radar (Quality of State)" items={["radar site on the map, rate (default 1 Hz)", "radar noise on / off; range, azimuth, elevation, range-rate sigmas", "coverage: max range, min elevation, horizon, dropouts, outage windows", "panels: range / az / el / range-rate truth vs measured", "measurement points with their quality ellipses in 3D"]} />;
-      case "kf": return <ComingSide step={4} title="Kalman filter" items={["F1 radar-only KF (constant velocity)", "F2 IMU-driven KF + radar (with accelerometer bias)", "F3 EKF on raw radar range / angles (step 5)", "tuning: Q, R, P0 scale knobs", "error vs time with +/-3 sigma, RMSE table, NIS / NEES consistency"]} />;
+      case "flight": return <FlightPanel presets={presets} cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
+      case "tracker": return <ComingSide step={3} title="Tracker (ground radar network)" items={["1 to 3 radar sites on the map", "each measures range, azimuth, elevation, Doppler; noise on / off and sigmas", "coverage: max range, min elevation, horizon, detection probability", "the tracker's own EKF turns the radar measurements into a track", "panels: raw measurements, track vs truth, track uncertainty"]} />;
+      case "kf": return <ComingSide step={4} title="Kalman filter and fusion" items={["onboard navigation: error-state EKF, IMU predict + GPS update", "tracker estimate (from the Tracker tab)", "fusion: centralized / track-to-track / covariance intersection", "aiding switches (GPS, tracker), raw vs track input", "errors with +/-3 sigma, RMSE table, NEES / NIS consistency"]} />;
       default: return null;
     }
   })();
@@ -124,7 +124,7 @@ export default function App() {
       ) : (
         <div className="split">
           <aside className="side">{side}</aside>
-          <Monitor res={res} layers={layers} bottom={bottom[tab] ?? "attitude"} />
+          <Monitor res={res} layers={layers} bottom={bottom} />
         </div>
       )}
     </div>

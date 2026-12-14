@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
-import { BookOpen, Crosshair, Map as MapIcon, Plane, Radar, TrendingUp } from "lucide-react";
+import { BookOpen, Crosshair, Home, Map as MapIcon, Plane, Radar, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Presets, type RunResult, type SensorConfig } from "./api";
 import { bottomOptions, NO_LAYERS, type Bottom, type Layers } from "./lib/layers";
 import BrandName from "./components/BrandName";
 import { clock } from "./lib/playback";
 import GuideView from "./views/GuideView";
+import HomeView from "./views/HomeView";
 import MissionView, { type Mission } from "./views/MissionView";
 import Monitor from "./views/Monitor";
 import { FlightPanel } from "./views/SensorSides";
@@ -14,8 +15,9 @@ import TrackerPanel from "./views/TrackerSide";
 import KfPanel from "./views/KfSide";
 import PredictionPanel from "./views/PredictionSide";
 
-type Tab = "mission" | "flight" | "tracker" | "kf" | "prediction" | "guide";
+type Tab = "home" | "mission" | "flight" | "tracker" | "kf" | "prediction" | "guide";
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
+  { id: "home", label: "Home", icon: <Home size={15} /> },
   { id: "mission", label: "Mission", icon: <MapIcon size={15} /> },
   { id: "flight", label: "Flight", icon: <Plane size={15} /> },
   { id: "tracker", label: "Tracker", icon: <Radar size={15} /> },
@@ -28,7 +30,7 @@ const isTab = (x: string): x is Tab => TABS.some((t) => t.id === x);
 export default function App() {
   const [tab, setTabState] = useState<Tab>(() => {
     const h = location.hash.slice(1);
-    return isTab(h) ? h : ["imu", "gps"].includes(h) ? "flight" : "mission"; // old links: IMU / GPS live in Flight now
+    return isTab(h) ? h : ["imu", "gps"].includes(h) ? "flight" : "home"; // old links: IMU / GPS live in Flight now
   });
   const setTab = useCallback((t: Tab) => { setTabState(t); history.replaceState(null, "", `#${t}`); }, []);
   const [presets, setPresets] = useState<Presets | null>(null);
@@ -130,7 +132,9 @@ export default function App() {
         </nav>
         <div className="top-right muted small">{busy && res ? "computing..." : ""} {presets ? `v${presets.version}` : ""}</div>
       </header>
-      {offline ? (
+      {tab === "home" ? (
+        <HomeView onTry={() => setTab("mission")} onGuide={() => setTab("guide")} />
+      ) : offline ? (
         <div className="empty big">Backend not reachable. Start it with <code>kfnav serve</code> and reload.</div>
       ) : !presets || !mission ? (
         <div className="empty">Loading...</div>

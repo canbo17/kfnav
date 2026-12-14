@@ -118,6 +118,12 @@ export default function GuideView() {
           <p>What to look for: in straight flight the prediction is nearly as good as the estimate. Through turns and at the start and end of climbs it misses by tens to hundreds of metres, because constant velocity cannot know the aircraft is about to change. Over a long horizon the motion model matters more than how accurate the estimate is now.</p>
         </Chapter>
 
+        <Chapter id="refs" title="References and credits">
+          <p><b>Methods</b> (implemented natively, no third-party code copied): R. E. Kalman (1960), "A new approach to linear filtering and prediction problems"; the extended Kalman filter, interacting multiple model (IMM) tracking, track-to-track fusion and covariance intersection from the standard estimation literature (e.g. Bar-Shalom, Li and Kirubarajan, <i>Estimation with Applications to Tracking and Navigation</i>; Groves, <i>Principles of GNSS, Inertial, and Multisensor Integrated Navigation Systems</i>; Julier and Uhlmann on covariance intersection); WGS-84 conversions after NIMA TR8350.2.</p>
+          <p><b>Software</b> (used as libraries, not modified): Python (PSF), NumPy (BSD-3), FastAPI and Starlette (MIT, BSD-3), pydantic (MIT), React (MIT), Vite (MIT), TypeScript (Apache-2.0), plotly.js (MIT), three.js (MIT), MapLibre GL JS (BSD-3), lucide-react (ISC).</p>
+          <p><b>Data and services</b>: map tiles OpenTopoMap (CC-BY-SA), map data © OpenStreetMap contributors (ODbL); terrain elevation tiles from the AWS Terrain Tiles open dataset (Mapzen terrarium). Hosted on Vercel.</p>
+        </Chapter>
+
         <Chapter id="glossary" title="Glossary">
           <dl className="gloss">
             {Object.entries(GLOSSARY).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}

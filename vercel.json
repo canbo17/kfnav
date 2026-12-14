@@ -6,7 +6,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "memory": 1024,
+      "memory": 2048,
       "excludeFiles": "{frontend/**,tests/**,docs/**,tools/**,envs/**,kfnav/ui/**,**/__pycache__/**}"
     }
   },

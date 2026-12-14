@@ -40,7 +40,8 @@ export default function HomeView({ onTry, onGuide }: { onTry: () => void; onGuid
           <h2>Usage limits on this website</h2>
           <ul>
             <li><b>Computed on demand.</b> Each change re-runs the whole simulation on a shared serverless host. A run takes
-              about 1 to 4 seconds; the first one after a quiet period can take a few seconds longer while the server starts.</li>
+              about 5 to 20 seconds (longer for the jet and for long routes); the first one after a quiet period can take a few
+              seconds more while the server starts.</li>
             <li><b>Size.</b> Very long routes, especially for the jet, may be refused when the result is too large to send back.</li>
             <li><b>Nothing is kept.</b> Missions and results exist only in your browser tab; they are gone when you reload.</li>
             <li><b>Availability.</b> The site may be slow, changed or offline without notice.</li>

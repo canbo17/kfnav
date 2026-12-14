@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from kfnav import __version__, service
@@ -20,6 +21,8 @@ STATIC = Path(__file__).resolve().parents[1] / "ui" / "static"
 
 def create_app() -> FastAPI:
     app = FastAPI(title=APP_FULL_NAME, version=__version__)
+    # a run result is 3-11 MB of JSON; gzip keeps it ~4x smaller (and under Vercel's 4.5 MB limit)
+    app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:

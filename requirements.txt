@@ -1,0 +1,3 @@
+# Vercel Python function (production). Local development uses the conda env (environment.yml).
+numpy>=2.0
+fastapi>=0.110

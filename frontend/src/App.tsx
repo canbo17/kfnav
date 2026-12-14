@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
-import { BookOpen, Crosshair, Map as MapIcon, Plane, Radar } from "lucide-react";
+import { BookOpen, Crosshair, Map as MapIcon, Plane, Radar, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Presets, type RunResult, type SensorConfig } from "./api";
 import { bottomOptions, NO_LAYERS, type Bottom, type Layers } from "./lib/layers";
@@ -12,13 +12,15 @@ import { FlightPanel } from "./views/SensorSides";
 import TrackerMap from "./components/TrackerMap";
 import TrackerPanel from "./views/TrackerSide";
 import KfPanel from "./views/KfSide";
+import PredictionPanel from "./views/PredictionSide";
 
-type Tab = "mission" | "flight" | "tracker" | "kf" | "guide";
+type Tab = "mission" | "flight" | "tracker" | "kf" | "prediction" | "guide";
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: "mission", label: "Mission", icon: <MapIcon size={15} /> },
   { id: "flight", label: "Flight", icon: <Plane size={15} /> },
   { id: "tracker", label: "Tracker", icon: <Radar size={15} /> },
   { id: "kf", label: "Kalman Filter", icon: <Crosshair size={15} /> },
+  { id: "prediction", label: "Prediction", icon: <TrendingUp size={15} /> },
   { id: "guide", label: "Guide", icon: <BookOpen size={15} /> },
 ];
 const isTab = (x: string): x is Tab => TABS.some((t) => t.id === x);
@@ -41,12 +43,16 @@ export default function App() {
   const [layersBy, setLayersBy] = useState<Partial<Record<Tab, Layers>>>({
     flight: { ...NO_LAYERS, nav: true, gps: true }, tracker: { ...NO_LAYERS, radar: true, track: true },
     kf: { ...NO_LAYERS, nav: true, track: true, central: true, t2t: true },
+    prediction: { ...NO_LAYERS, truth: true, nav: true, track: true, central: true },
   });
   const layers = layersBy[tab] ?? NO_LAYERS;
   const setLayers = (l: Layers) => setLayersBy({ ...layersBy, [tab]: l });
   const [bottomBy, setBottomBy] = useState<Partial<Record<Tab, Bottom>>>({ tracker: "errors", kf: "errors" });
   // the choice falls back to attitude when its layer is switched off
-  const bottom: Bottom = (() => { const b = bottomBy[tab] ?? "attitude"; return bottomOptions(layers).includes(b) ? b : "attitude"; })();
+  const bottom: Bottom = (() => {
+    if (tab === "prediction") return "prediction";
+    const b = bottomBy[tab] ?? "attitude"; return bottomOptions(layers, tab).includes(b) ? b : "attitude";
+  })();
   const setBottom = (b: Bottom) => setBottomBy({ ...bottomBy, [tab]: b });
   const seq = useRef(0);
   const tabRef = useRef(tab);
@@ -59,7 +65,7 @@ export default function App() {
     setBusy(true); setError(null);
     try {
       const r = await api.run({ vehicle: m.vehicle, route: m.route, vehicle_overrides: m.overrides, seed: s.seed, imu: s.imu, gps: s.gps, tracker: s.tracker, nav: s.nav,
-        fusion: { ...s.fusion, central: tabRef.current === "kf" } }); // the extra filter only where it is shown
+        fusion: { ...s.fusion, central: tabRef.current === "kf" || tabRef.current === "prediction" } }); // the extra filter only where it is shown
       if (my !== seq.current) return; // a newer request superseded this one
       if (mode !== "sensors") clock.pause();
       setRes(r);
@@ -92,7 +98,7 @@ export default function App() {
 
   // the centralized filter is only computed for the Kalman Filter tab: fetch it on arrival
   useEffect(() => {
-    if (tab === "kf" && res && !res.fusion.config.central && mission && sensors) void run(mission, sensors, "sensors");
+    if ((tab === "kf" || tab === "prediction") && res && !res.fusion.config.central && mission && sensors) void run(mission, sensors, "sensors");
   }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -109,6 +115,7 @@ export default function App() {
     switch (tab) {
       case "flight": return <FlightPanel presets={presets} cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
       case "tracker": return <TrackerPanel cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
+      case "prediction": return <PredictionPanel res={res} layers={layers} setLayers={setLayers} />;
       case "kf": return <KfPanel cfg={sensors} setCfg={setSensors} res={res} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />;
       default: return null;
     }
@@ -136,7 +143,7 @@ export default function App() {
       ) : (
         <div className="split">
           <aside className="side">{error && <div className="err-box">Last change failed: {error}</div>}{side}</aside>
-          <Monitor res={res} layers={layers} bottom={bottom}
+          <Monitor res={res} layers={layers} bottom={bottom} predictTab={tab === "prediction"}
             topLeft={tab === "tracker" && sensors ? <TrackerMap res={res} layers={layers} radars={sensors.tracker.radars} onRadars={(r) => setSensors({ ...sensors, tracker: { ...sensors.tracker, radars: r } })} /> : undefined} />
         </div>
       )}

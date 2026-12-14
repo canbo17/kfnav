@@ -8,7 +8,9 @@ import { useSyncExternalStore } from "react";
 type N = (number | null)[];
 export interface Est { x: N; y: N; z: N; vx: N; vy: N; vz: N }
 
-let horizon = 10; // seconds (= 10 radar scans at 1 Hz, 100 display samples)
+let samples = 10; // how many samples ahead
+let period = 1; // s per sample (0.1 display, 0.2 GPS fix, 1 radar scan)
+let horizon = samples * period; // seconds
 let show = true; // draw each estimate's prediction ahead (dashed) at the playback time
 let version = 0;
 const subs = new Set<() => void>();
@@ -16,12 +18,16 @@ const bump = () => { version++; subs.forEach((f) => f()); };
 export const predict = {
   get: () => horizon,
   shown: () => show,
-  set: (h: number) => { horizon = Math.max(0.1, Math.min(h, 300)); bump(); },
+  samples: () => samples,
+  period: () => period,
+  setSamples: (n: number) => { samples = Math.max(1, Math.min(Math.round(n), 3000)); horizon = Math.min(samples * period, 300); bump(); },
+  setPeriod: (p: number) => { period = p; horizon = Math.min(samples * period, 300); bump(); },
   setShow: (v: boolean) => { show = v; bump(); },
   subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
 };
 export const useHorizon = () => useSyncExternalStore(predict.subscribe, predict.get);
 export const usePredictShown = () => { useSyncExternalStore(predict.subscribe, () => version); return show; };
+export const usePredictVersion = () => useSyncExternalStore(predict.subscribe, () => version);
 
 /** horizontal / vertical error of the tau-ahead prediction, plotted at the time it comes true
  *  (t + tau), against the truth at that time. "hold" = no motion model: assume it stays put. */

@@ -26,7 +26,7 @@ export default function TrackerPanel({ cfg, setCfg, res, layers, setLayers, bott
 
   return (
     <>
-      <DisplaySection keys={["truth", "radar", "track", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
+      <DisplaySection tab="tracker" keys={["truth", "radar", "track", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
 
       <Collapse id="radars" title="Radar network (ground)" badge={<Noise on={tc.noise} />}>
         <p className="hint">Ground radars watch the aircraft from outside: no access to its IMU or GPS. Each measures range, azimuth, elevation and range rate (Doppler) at its scan rate.

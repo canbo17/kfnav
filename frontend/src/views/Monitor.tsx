@@ -15,7 +15,7 @@ interface Panel { key: string; title: string; unit: string; layers: Layer[]; wra
 /** chi-square 95 % interval for the mean-free NIS of one measurement, by degrees of freedom */
 const CHI2_95: Record<number, [number, number]> = { 3: [0.216, 9.35], 4: [0.484, 11.14] };
 
-export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResult; layers: Layers; bottom: Bottom; topLeft?: ReactNode }) {
+export default function Monitor({ res, layers, bottom, topLeft, predictTab = false }: { res: RunResult; layers: Layers; bottom: Bottom; topLeft?: ReactNode; predictTab?: boolean }) {
   const d = res.truth;
   const ins = res.ins;
   const nav = res.nav;
@@ -28,17 +28,18 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
   const showAhead = usePredictShown();
   /** estimates that carry position + velocity, i.e. can predict ahead (same colours as their curves) */
   const predictors = useMemo(() => {
-    const out: { e: Est; color: string }[] = [];
-    if (layers.nav) out.push({ e: res.nav as Est, color: C.nav });
-    if (layers.track) out.push({ e: res.tracker.track as Est, color: C.track });
-    (["central", "t2t", "ci"] as const).forEach((k) => { if (layers[k]) out.push({ e: res.fusion[k] as Est, color: C[k] }); });
+    const out: { name: string; e: EstOut; color: string }[] = [];
+    if (!predictTab) return out;
+    if (layers.nav) out.push({ name: "onboard", e: res.fusion.onboard, color: C.nav });
+    if (layers.track) out.push({ name: "ground tracker", e: res.fusion.tracker, color: C.track });
+    if (layers.central && res.fusion.central) out.push({ name: "central station", e: res.fusion.central, color: C.central });
     return out;
-  }, [layers, res]);
+  }, [layers, res, predictTab]);
   /** altitude plot: from the playback time, each estimate's constant-velocity prediction, dashed */
   const altAhead = useMemo(() => (!showAhead || !predictors.length ? undefined : (t: number) => {
     const i = Math.min(Math.round(t * res.meta.display_rate_hz), d.t.length - 1);
     return predictors.flatMap(({ e, color }) => {
-      const z = e.z[i], vz = e.vz[i];
+      const z = (e as Est).z[i], vz = (e as Est).vz[i];
       if (z == null || vz == null) return [];
       return [{ type: "line", xref: "x", yref: "y", x0: t, y0: z, x1: t + horizon, y1: z + vz * horizon, line: { color, width: 2.2, dash: "dash" }, layer: "above" },
         { type: "circle", xref: "x", yref: "y", xsizemode: "pixel", ysizemode: "pixel", xanchor: t + horizon, yanchor: z + vz * horizon, x0: -3, x1: 3, y0: -3, y1: 3, line: { color, width: 1.5 }, fillcolor: color }];
@@ -48,22 +49,33 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
   const nR = res.tracker.sites.length;
   /** fused estimates that are switched on (Kalman Filter tab) */
   const fused = useMemo(() => (["central", "t2t", "ci"] as const).filter((k) => layers[k])
-    .map((k) => ({ k, e: res.fusion[k] as EstOut, color: C[k], name: { central: "centralized", t2t: "track-to-track", ci: "cov. intersection" }[k] })), [layers, res.fusion]);
+    .map((k) => ({ k, e: res.fusion[k] as EstOut, color: C[k], name: { central: "central station", t2t: "track-to-track", ci: "cov. intersection" }[k] })), [layers, res.fusion]);
   /** radar measurements split per site */
   const byR = useMemo(() => Array.from({ length: nR }, (_, k) => rm.rid.map((r, i) => (r === k ? i : -1)).filter((i) => i >= 0)), [rm, nR]);
 
   const alt = useMemo(() => {
     const L: Layer[] = [];
+    if (predictTab) {
+      const k = Math.round(horizon * res.meta.display_rate_hz);
+      const tt = d.t.slice(k);
+      L.push({ name: "truth", t: d.t, y: d.z, color: C.truth, width: 2 });
+      predictors.forEach((p) => {
+        const e = p.e as Est;
+        L.push({ name: p.name, t: d.t, y: e.z, color: p.color, width: 1.3 });
+        L.push({ name: `${p.name}, predicted`, t: tt, y: tt.map((_, i) => (e.z[i] == null || e.vz[i] == null ? null : e.z[i]! + e.vz[i]! * horizon)), color: p.color, width: 1.5, dash: "dash" });
+      });
+      return { L, range: undefined };
+    }
     if (layers.truth) L.push({ name: "truth", t: d.t, y: d.z, color: C.truth });
     if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins.z, color: C.ins, width: 1.3 });
     if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g.z), color: C.gps, mode: "markers", size: 3 });
-    if (layers.nav) L.push({ name: "IMU + GPS", t: d.t, y: nav.z, color: C.nav, width: 1.4 });
+    if (layers.nav) L.push({ name: "onboard (IMU + GPS)", t: d.t, y: nav.z, color: C.nav, width: 1.4 });
     if (layers.radar) L.push({ name: "radar", t: rm.t, y: rm.z, color: C.radar, mode: "markers", size: 3 });
-    if (layers.track) L.push({ name: "track", t: d.t, y: tk.z, color: C.track, width: 1.3 });
+    if (layers.track) L.push({ name: "ground tracker", t: d.t, y: tk.z, color: C.track, width: 1.3 });
     fused.forEach((f) => L.push({ name: f.name, t: d.t, y: f.e.z, color: f.color, width: 1.3 }));
     const top = Math.max(...d.z, 1);
     return { L, range: [-0.1 * top, 1.25 * top] as [number, number] };
-  }, [d, ins, nav, g, gt, gv, layers, rm, tk, fused]);
+  }, [d, ins, nav, g, gt, gv, layers, rm, tk, fused, predictTab, predictors, horizon, res.meta.display_rate_hz]);
 
   const panels: Panel[] = useMemo(() => {
     const att = (k: "roll" | "pitch" | "yaw", gk: "roll" | "fpa" | "course", tkk: "roll" | "pitch" | "yaw"): Layer[] => {
@@ -71,7 +83,7 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
       if (layers.truth) L.push({ name: "truth", t: d.t, y: d[k], color: C.truth });
       if (layers.ins) L.push({ name: "IMU only (gyro)", t: d.t, y: ins[k], color: C.ins, width: 1.3 });
       if (layers.gps) L.push({ name: "from GPS velocity", t: gt, y: gv(g[gk]), color: C.gps, mode: "markers", size: 3 });
-      if (layers.nav) L.push({ name: "IMU + GPS", t: d.t, y: nav[k], color: C.nav, width: 1.4 });
+      if (layers.nav) L.push({ name: "onboard (IMU + GPS)", t: d.t, y: nav[k], color: C.nav, width: 1.4 });
       if (layers.track) L.push({ name: "from track velocity", t: d.t, y: tk[tkk], color: C.track, width: 1.2 });
       return L;
     };
@@ -86,8 +98,8 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
       const L: Layer[] = [];
       if (layers.ins) L.push({ name: "IMU only", t: d.t, y: ins[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.ins });
       if (layers.gps) L.push({ name: "GPS", t: gt, y: gv(g[k]).map((v) => Math.max(Math.abs(v), 0.01)), color: C.gps, width: 1 });
-      if (layers.nav) L.push({ name: "IMU + GPS", t: d.t, y: nav[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.nav, width: 1.4 });
-      if (layers.track) L.push({ name: "tracker", t: d.t, y: tk[k].map((v) => (v == null ? null : Math.max(Math.abs(v), 0.01))), color: C.track, width: 1.2 });
+      if (layers.nav) L.push({ name: "onboard (IMU + GPS)", t: d.t, y: nav[k].map((v) => Math.max(Math.abs(v), 0.01)), color: C.nav, width: 1.4 });
+      if (layers.track) L.push({ name: "ground tracker", t: d.t, y: tk[k].map((v) => (v == null ? null : Math.max(Math.abs(v), 0.01))), color: C.track, width: 1.2 });
       fused.forEach((f) => L.push({ name: f.name, t: d.t, y: f.e[k].map((v) => (v == null ? null : Math.max(Math.abs(v), 0.01))), color: f.color, width: 1.2 }));
       return L;
     };
@@ -150,16 +162,16 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
           const out: Layer[] = [];
           if (layers.truth) out.push({ name: "truth", t: d.t, y: k === "gs" ? gsT : d.vz, color: C.truth });
           if (layers.gps) out.push({ name: "GPS", t: gt, y: gv(k === "gs" ? g.vx.map((v, i) => Math.hypot(v, g.vy[i])) : g.vz), color: C.gps, mode: "markers", size: 3 });
-          if (layers.nav) out.push({ name: "IMU + GPS", t: d.t, y: k === "gs" ? nav.vx.map((v, i) => Math.hypot(v, nav.vy[i])) : nav.vz, color: C.nav, width: 1.4 });
+          if (layers.nav) out.push({ name: "onboard (IMU + GPS)", t: d.t, y: k === "gs" ? nav.vx.map((v, i) => Math.hypot(v, nav.vy[i])) : nav.vz, color: C.nav, width: 1.4 });
           fused.forEach((f) => out.push({ name: f.name, t: d.t, y: k === "gs" ? f.e.vx.map((v, i) => (v == null || f.e.vy[i] == null ? null : Math.hypot(v, f.e.vy[i]!))) : f.e.vz, color: f.color, width: 1.2 }));
-          if (layers.track) out.push({ name: "track (EKF)", t: d.t, y: k === "gs" ? tk.vx.map((v, i) => (v == null || tk.vy[i] == null ? null : Math.hypot(v, tk.vy[i]!))) : tk.vz, color: C.track, width: 1.3 });
+          if (layers.track) out.push({ name: "ground tracker", t: d.t, y: k === "gs" ? tk.vx.map((v, i) => (v == null || tk.vy[i] == null ? null : Math.hypot(v, tk.vy[i]!))) : tk.vz, color: C.track, width: 1.3 });
           return out;
         };
         const err: Layer[] = [];
         if (layers.gps) err.push({ name: "GPS", t: gt, y: gv(g.t.map((tt, i) => { const j = ti(tt); return Math.max(Math.hypot(g.vx[i] - d.vx[j], g.vy[i] - d.vy[j], g.vz[i] - d.vz[j]), 1e-3); })), color: C.gps, width: 1 });
-        if (layers.nav) err.push({ name: "IMU + GPS", t: d.t, y: nav.vx.map((v, i) => Math.max(Math.hypot(v - d.vx[i], nav.vy[i] - d.vy[i], nav.vz[i] - d.vz[i]), 1e-3)), color: C.nav, width: 1.3 });
+        if (layers.nav) err.push({ name: "onboard (IMU + GPS)", t: d.t, y: nav.vx.map((v, i) => Math.max(Math.hypot(v - d.vx[i], nav.vy[i] - d.vy[i], nav.vz[i] - d.vz[i]), 1e-3)), color: C.nav, width: 1.3 });
         fused.forEach((f) => err.push({ name: f.name, t: d.t, y: f.e.vx.map((v, i) => (v == null ? null : Math.max(Math.hypot(v - d.vx[i], f.e.vy[i]! - d.vy[i], f.e.vz[i]! - d.vz[i]), 1e-3))), color: f.color, width: 1.2 }));
-        if (layers.track) err.push({ name: "track (EKF)", t: d.t, y: tk.vx.map((v, i) => (v == null ? null : Math.max(Math.hypot(v - d.vx[i], tk.vy[i]! - d.vy[i], tk.vz[i]! - d.vz[i]), 1e-3))), color: C.track, width: 1.2 });
+        if (layers.track) err.push({ name: "ground tracker", t: d.t, y: tk.vx.map((v, i) => (v == null ? null : Math.max(Math.hypot(v - d.vx[i], tk.vy[i]! - d.vy[i], tk.vz[i]! - d.vz[i]), 1e-3))), color: C.track, width: 1.2 });
         return [
           { key: "gs", title: "ground speed", unit: "m/s", layers: L("gs") },
           { key: "vz", title: "climb rate", unit: "m/s", layers: L("vz") },
@@ -167,33 +179,35 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
         ];
       }
       case "prediction": {
-        const est: { name: string; e: Est; color: string }[] = [
-          ...(layers.nav ? [{ name: "IMU + GPS", e: nav as Est, color: C.nav }] : []),
-          ...(layers.track ? [{ name: "tracker", e: tk as Est, color: C.track }] : []),
-          ...fused.map((f) => ({ name: f.name, e: f.e as Est, color: f.color })),
-        ];
+        // each filter: its estimate's error (solid) and the error of its prediction made tau earlier (dashed)
         const rate = res.meta.display_rate_hz;
-        const pe = est.map((x) => ({ ...x, p: predError(x.e, d.x, d.y, d.z, d.t, horizon, rate) }));
-        const hold = est.length ? predError(est[0].e, d.x, d.y, d.z, d.t, horizon, rate, true) : null;
+        const pe = predictors.map((x) => ({ ...x, p: predError(x.e as Est, d.x, d.y, d.z, d.t, horizon, rate) }));
         const k = Math.round(horizon * rate);
-        const altPred: Layer[] = [
-          { name: "truth", t: d.t, y: d.z, color: C.truth, width: 2 }, // always: the reference
-          ...est.map((x) => ({ name: `${x.name}, predicted`, t: d.t.slice(k), dash: "dot",
-            y: d.t.slice(k).map((_, i) => (x.e.z[i] == null || x.e.vz[i] == null ? null : x.e.z[i]! + x.e.vz[i]! * horizon)), color: x.color, width: 1.4 })),
-        ];
+        const tt = d.t.slice(k);
+        const gsT = d.t.map((_, i) => Math.hypot(d.vx[i], d.vy[i]));
+        const clip = (a: (number | null)[]) => a.map((v) => (v == null ? null : Math.max(v, 0.01)));
         return [
-          { key: "pa", title: `altitude: truth vs predicted ${horizon} s earlier`, unit: "m", layers: altPred },
-          { key: "ph", title: `${horizon} s ahead: horizontal error vs truth`, unit: "m", log: true, layers: [
-            ...pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.eh, color: x.color, width: 1.2 })),
-            ...(hold ? [{ name: "no model (stays put)", t: hold.t, y: hold.eh, color: "#64748b", width: 1.1, dash: "dot" }] : []),
+          { key: "ph", title: `horizontal error: estimate (solid) vs ${horizon} s prediction (dashed)`, unit: "m", log: true, layers: pe.flatMap((x) => [
+            { name: x.name, t: d.t, y: clip(x.e.err_h), color: x.color, width: 1.1 },
+            { name: `${x.name}, predicted`, t: x.p.t, y: x.p.eh, color: x.color, width: 1.4, dash: "dash" }]) },
+          { key: "pv", title: `vertical error: estimate (solid) vs ${horizon} s prediction (dashed)`, unit: "m", log: true, layers: pe.flatMap((x) => [
+            { name: x.name, t: d.t, y: clip(x.e.err_v), color: x.color, width: 1.1 },
+            { name: `${x.name}, predicted`, t: x.p.t, y: x.p.ev, color: x.color, width: 1.4, dash: "dash" }]) },
+          { key: "pg", title: "ground speed: truth, estimate, prediction", unit: "m/s", layers: [
+            { name: "truth", t: d.t, y: gsT, color: C.truth, width: 2 },
+            ...predictors.flatMap((x) => {
+              const e = x.e as Est;
+              const gs = e.vx.map((v, i) => (v == null || e.vy[i] == null ? null : Math.hypot(v, e.vy[i]!)));
+              return [{ name: x.name, t: d.t, y: gs, color: x.color, width: 1.1 },
+                { name: `${x.name}, predicted`, t: tt, y: gs.slice(0, tt.length), color: x.color, width: 1.4, dash: "dash" }];
+            }),
           ] },
-          { key: "pv", title: `${horizon} s ahead: vertical error vs truth`, unit: "m", log: true, layers: pe.map((x) => ({ name: x.name, t: x.p.t, y: x.p.ev, color: x.color, width: 1.2 })) },
         ];
       }
       case "consistency": {
         const est: { name: string; e: EstOut; color: string }[] = [
           ...(layers.nav ? [{ name: "onboard", e: res.fusion.onboard, color: C.nav }] : []),
-          ...(layers.track ? [{ name: "tracker", e: res.fusion.tracker, color: C.track }] : []),
+          ...(layers.track ? [{ name: "ground tracker", e: res.fusion.tracker, color: C.track }] : []),
           ...fused,
         ];
         return [
@@ -233,14 +247,14 @@ export default function Monitor({ res, layers, bottom, topLeft }: { res: RunResu
         { key: "yaw", title: "yaw (heading)", unit: "deg", layers: att("yaw", "course", "yaw"), wrap360: true },
       ];
     }
-  }, [horizon, fused, bottom, layers, d, ins, nav, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
+  }, [horizon, predictors, fused, bottom, layers, d, ins, nav, g, gt, gv, res.imu, res.tracker, tk, rm, byR, dur]);
 
   return (
     <div className="monitor">
       <div className="mon-grid">
         {topLeft ?? <VehicleView truth={d} vehicle={res.meta.vehicle_spec} cruiseAlt={res.meta.cruise_alt_m} phases={res.meta.phases} />}
-        <Traj3D res={res} layers={layers} horizon={showAhead ? horizon : null} />
-        <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} ahead={altAhead} />
+        <Traj3D res={res} layers={layers} horizon={predictTab && showAhead ? horizon : null} />
+        <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} ahead={predictTab ? altAhead : undefined} />
         {panels.map((p) => <TimePlot key={p.key} title={p.title} unit={p.unit} layers={p.layers} duration={dur} wrap360={p.wrap360} yRange={p.yRange} log={p.log} />)}
       </div>
       <PlaybackBar res={res} />

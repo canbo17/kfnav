@@ -5,7 +5,6 @@ import { useState, type ReactNode } from "react";
 import type { ImuParam, Presets, RunResult, SensorConfig } from "../api";
 import { ab } from "../components/Abbr";
 import { mem } from "../lib/mem";
-import { predict, useHorizon, usePredictShown } from "../lib/predict";
 import { BOTTOM_LABEL, bottomOptions, COLORS, LAYER_LABEL, type Bottom, type LayerKey, type Layers } from "../lib/layers";
 
 /** A side-panel section that folds; open/closed is remembered for this page load. */
@@ -57,33 +56,33 @@ interface Props {
 }
 
 /** Layer switches + bottom-row choice (the choices follow the layers that are on). */
-export function DisplaySection({ keys, layers, setLayers, bottom, setBottom }: { keys: LayerKey[]; layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void }) {
-  const opts = bottomOptions(layers);
-  const horizon = useHorizon();
-  const shown = usePredictShown();
-  const canPredict = layers.nav || layers.track || layers.central || layers.t2t || layers.ci;
+function LayerSwitch({ k, layers, setLayers }: { k: LayerKey; layers: Layers; setLayers: (l: Layers) => void }) {
   return (
-    <Collapse id="display" title="Display">
-      {keys.map((k) => (
-        <label key={k} className="toggle">
-          <span><span className="swatch" style={{ background: COLORS[k] }} />{LAYER_LABEL[k]}</span>
-          <span className="switch"><input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} /><span /></span>
-        </label>
-      ))}
-      <div className="bottom-pick">
-        <span className="muted small">bottom row</span>
-        <div className="seg small">{opts.map((o) => <button key={o} className={bottom === o ? "on" : ""} onClick={() => setBottom(o)}>{BOTTOM_LABEL[o]}</button>)}</div>
-      </div>
-      {canPredict && (
-        <div className="row ahead-row">
-          <Switch label="show prediction ahead (dashed)" on={shown} set={predict.setShow} hint="each estimate's constant-velocity prediction from the playback time, in its own colour" />
-          <Num label="ahead (s)" value={horizon} step={1} min={0.1} set={predict.set} title="10 s = 10 radar scans at 1 Hz = 100 display samples" />
+    <label className="toggle">
+      <span><span className="swatch" style={{ background: COLORS[k] }} />{LAYER_LABEL[k]}</span>
+      <span className="switch"><input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} /><span /></span>
+    </label>
+  );
+}
+
+/** Layer switches + bottom-row choice (the choices follow the layers that are on). `post`: layers
+ *  shown in a folding "post-estimate fusion" group. */
+export function DisplaySection({ keys, post, tab, layers, setLayers, bottom, setBottom }: { keys: LayerKey[]; post?: LayerKey[]; tab?: string; layers: Layers; setLayers: (l: Layers) => void; bottom: Bottom; setBottom: (b: Bottom) => void }) {
+  const opts = bottomOptions(layers, tab);
+  return (
+    <Collapse id={`display-${tab ?? "x"}`} title="Display">
+      {keys.map((k) => <LayerSwitch key={k} k={k} layers={layers} setLayers={setLayers} />)}
+      {post?.length ? (
+        <Collapse id="post-fusion" title="Post-estimate fusion" start={true}>
+          <p className="hint">Combine the two finished estimates (onboard and ground tracker), not raw data.</p>
+          {post.map((k) => <LayerSwitch key={k} k={k} layers={layers} setLayers={setLayers} />)}
+        </Collapse>
+      ) : null}
+      {opts.length > 1 && (
+        <div className="bottom-pick">
+          <span className="muted small">bottom row</span>
+          <div className="seg small">{opts.map((o) => <button key={o} className={bottom === o ? "on" : ""} onClick={() => setBottom(o)}>{BOTTOM_LABEL[o]}</button>)}</div>
         </div>
-      )}
-      {bottom === "prediction" && (
-        <>
-          <p className="hint">At every moment each filter predicts where the aircraft will be <b>{horizon} s</b> later using its own state function (position + velocity x time, the constant-velocity model), with no new measurement. Bottom row: the predicted altitude against the true altitude when that time comes, then the horizontal and vertical prediction errors against the truth, with a "no model" reference (assume it stays where it is). The 3D plot draws each prediction as a dashed line and the true position at that time as a hollow blue dot.</p>
-        </>
       )}
       {bottom === "errors" && <p className="hint">Errors: every source on the same logarithmic scale (each grid line is 10x), so metres and kilometres fit on one plot.</p>}
     </Collapse>
@@ -105,7 +104,7 @@ export function FlightPanel({ presets, cfg, setCfg, res, layers, setLayers, bott
   const rms = (a: number[]) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / Math.max(a.length, 1));
   return (
     <>
-      <DisplaySection keys={["truth", "ins", "nav", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
+      <DisplaySection tab="flight" keys={["truth", "ins", "nav", "gps"]} layers={layers} setLayers={setLayers} bottom={bottom} setBottom={setBottom} />
 
       <Collapse id="imu" title="IMU (onboard)" badge={<Noise on={cfg.imu.noise} />}>
         <p className="hint">Three accelerometers and three gyros fixed to the airframe (x forward, y right wing, z down), 100 Hz. Each sample is a velocity and angle increment, as real IMUs output.</p>

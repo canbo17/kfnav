@@ -277,3 +277,7 @@ abbr.ab:hover::after {
 .ahead-row { display: grid; grid-template-columns: 1fr 90px; gap: 10px; align-items: end; }
 .guide-summary .in-list { margin: 0; padding-left: 14px; }
 .guide-summary .in-list li { margin: 0 0 3px; }
+.score tr.grp td { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; padding-top: 8px; text-align: left; }
+.fold .fold { border-bottom: 0; padding-left: 4px; }
+.pred-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.pred-row input, .pred-row select { width: 100%; box-sizing: border-box; }

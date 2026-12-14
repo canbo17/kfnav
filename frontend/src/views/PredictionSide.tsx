@@ -57,7 +57,7 @@ export default function PredictionPanel({ res, layers, setLayers }: { res: RunRe
         </div>
         <p className="hint">Horizon: {n} x {dt} s = <b>{+tau.toFixed(2)} s</b>{tau >= 300 ? " (capped at 300 s)" : ""}.</p>
         <Switch label="show live prediction (dashed)" on={shown} set={predict.setShow} hint="at the playback time, each filter's prediction drawn ahead in the altitude and 3D plots" />
-        <p className="hint">Each filter's own result is drawn solid in its colour; its prediction is the same colour, dashed. A prediction made at time t uses only the state at t (position + velocity) and the constant-velocity state function, p + v x tau, with no new measurement. It is plotted at t + tau, where it can be compared with the truth.</p>
+        <p className="hint">Each filter's result is a solid line in its colour. From the playback time, its prediction for the next tau seconds is the same colour, dashed: it uses only the state now (position + velocity) and the constant-velocity state function, p + v x tau, with no new measurement, and the error plots compare it with the truth over that window. The window is short on a whole-flight axis: zoom in with the mouse wheel over the time axis.</p>
       </Collapse>
       <Collapse id="pred-score" title="Scoreboard (whole flight, RMS)">
         <table className="score">

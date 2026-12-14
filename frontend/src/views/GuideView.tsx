@@ -98,7 +98,7 @@ export default function GuideView() {
           <p>The aircraft (IMU + GPS) and the ground station (radar tracker) each produce an estimate with its uncertainty. Three ways to get one answer (the right-hand table shows where each runs and what crosses the datalink):</p>
           <ul>
             <li><b>Central station KF</b> (magenta): one filter given every <b>raw</b> measurement: the IMU drives it, GPS fixes and each radar's range, angles and Doppler correct it. The best possible, the reference. Costly in practice: all raw data of one side must cross the link, quickly and reliably. With GPS off it is a GPS-denied aircraft navigating on IMU + radar uplink.</li>
-            <li><b>Track-to-track</b> (brown) and <b>covariance intersection</b> (yellow): each side runs its own filter and only the <b>finished estimates</b> (x and P) are exchanged. Cheap and robust to link drop-outs. They differ in one assumption.</li>
+            <li><b>Track-to-track</b> (dark brown) and <b>covariance intersection</b> (navy blue): each side runs its own filter and only the <b>finished estimates</b> (x and P) are exchanged. Cheap and robust to link drop-outs. They differ in one assumption.</li>
           </ul>
           <h4>Track-to-track vs covariance intersection</h4>
           <p>One-dimensional example: the onboard filter says the aircraft is at <b>100 m, sigma 2 m</b>; the tracker says <b>110 m, sigma 4 m</b>.</p>
@@ -114,7 +114,7 @@ export default function GuideView() {
         <Chapter id="predict" title="Prediction (Prediction tab)">
           <p>Every filter cycle starts by predicting: the state function moves the estimate forward to the next measurement. The Prediction tab stretches that further: at each moment, where will the aircraft be N samples later if no new measurement arrives? It uses the three Kalman filters only (onboard, ground tracker, central station); post-estimate fusion is left out.</p>
           <p>Set the number of samples and the sample period (0.1 s display sample, 0.2 s GPS fix, 1 s radar scan); the horizon tau is their product, 10 x 1 s = 10 s by default. The prediction is the constant-velocity state function, <b>p + v x tau</b>, the tracker's own motion model.</p>
-          <p>Every plot shows each filter's own result solid in its colour and its prediction dashed in the same colour, plotted at the time it comes true so it lines up with the truth. During playback the altitude and 3D plots also draw each prediction live from the current moment. The scoreboard compares the estimate error with the prediction error, and with "no model" (assume the aircraft stays put).</p>
+          <p>Every plot shows each filter's own result as a solid line in its colour. From the playback time, its prediction over the next tau seconds is drawn dashed in the same colour: altitude and ground speed as predicted, the error plots as prediction minus truth over that window, and a dashed vector in the 3D plot with a hollow dot at the true position tau later. The scoreboard compares the estimate error with the prediction error, and with "no model" (assume the aircraft stays put).</p>
           <p>What to look for: in straight flight the prediction is nearly as good as the estimate. Through turns and at the start and end of climbs it misses by tens to hundreds of metres, because constant velocity cannot know the aircraft is about to change. Over a long horizon the motion model matters more than how accurate the estimate is now.</p>
         </Chapter>
 

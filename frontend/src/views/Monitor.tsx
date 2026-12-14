@@ -7,10 +7,10 @@ import PlaybackBar from "../components/PlaybackBar";
 import TimePlot, { type Layer } from "../components/TimePlot";
 import Traj3D from "../components/Traj3D";
 import VehicleView from "../components/VehicleView";
-import { predError, useHorizon, usePredictShown, type Est } from "../lib/predict";
+import { useHorizon, usePredictShown, type Est } from "../lib/predict";
 import { COLORS as C, RADAR_COLORS, type Bottom, type Layers } from "../lib/layers";
 
-interface Panel { key: string; title: string; unit: string; layers: Layer[]; wrap360?: boolean; yRange?: [number, number]; log?: boolean }
+interface Panel { key: string; title: string; unit: string; layers: Layer[]; wrap360?: boolean; yRange?: [number, number]; log?: boolean; ahead?: (t: number) => unknown[] }
 
 /** chi-square 95 % interval for the mean-free NIS of one measurement, by degrees of freedom */
 const CHI2_95: Record<number, [number, number]> = { 3: [0.216, 9.35], 4: [0.484, 11.14] };
@@ -41,8 +41,8 @@ export default function Monitor({ res, layers, bottom, topLeft, predictTab = fal
     return predictors.flatMap(({ e, color }) => {
       const z = (e as Est).z[i], vz = (e as Est).vz[i];
       if (z == null || vz == null) return [];
-      return [{ type: "line", xref: "x", yref: "y", x0: t, y0: z, x1: t + horizon, y1: z + vz * horizon, line: { color, width: 2.2, dash: "dash" }, layer: "above" },
-        { type: "circle", xref: "x", yref: "y", xsizemode: "pixel", ysizemode: "pixel", xanchor: t + horizon, yanchor: z + vz * horizon, x0: -3, x1: 3, y0: -3, y1: 3, line: { color, width: 1.5 }, fillcolor: color }];
+      return [{ type: "line", xref: "x", yref: "y", x0: t, y0: z, x1: t + horizon, y1: z + vz * horizon, line: { color, width: 1.2, dash: "dash" }, layer: "above" },
+        { type: "circle", xref: "x", yref: "y", xsizemode: "pixel", ysizemode: "pixel", xanchor: t + horizon, yanchor: z + vz * horizon, x0: -2, x1: 2, y0: -2, y1: 2, line: { color, width: 1 }, fillcolor: color }];
     });
   }), [showAhead, predictors, horizon, res.meta.display_rate_hz, d.t.length]);
   const rm = res.tracker.meas;
@@ -56,13 +56,10 @@ export default function Monitor({ res, layers, bottom, topLeft, predictTab = fal
   const alt = useMemo(() => {
     const L: Layer[] = [];
     if (predictTab) {
-      const k = Math.round(horizon * res.meta.display_rate_hz);
-      const tt = d.t.slice(k);
       L.push({ name: "truth", t: d.t, y: d.z, color: C.truth, width: 2 });
       predictors.forEach((p) => {
         const e = p.e as Est;
         L.push({ name: p.name, t: d.t, y: e.z, color: p.color, width: 1.3 });
-        L.push({ name: `${p.name}, predicted`, t: tt, y: tt.map((_, i) => (e.z[i] == null || e.vz[i] == null ? null : e.z[i]! + e.vz[i]! * horizon)), color: p.color, width: 1.5, dash: "dash" });
       });
       return { L, range: undefined };
     }
@@ -179,28 +176,41 @@ export default function Monitor({ res, layers, bottom, topLeft, predictTab = fal
         ];
       }
       case "prediction": {
-        // each filter: its estimate's error (solid) and the error of its prediction made tau earlier (dashed)
+        // solid: each filter's own result. dashed (moving with playback): its prediction from the
+        // current time over the next tau seconds, p + v s for s in [0, tau], against the truth then.
         const rate = res.meta.display_rate_hz;
-        const pe = predictors.map((x) => ({ ...x, p: predError(x.e as Est, d.x, d.y, d.z, d.t, horizon, rate) }));
-        const k = Math.round(horizon * rate);
-        const tt = d.t.slice(k);
-        const gsT = d.t.map((_, i) => Math.hypot(d.vx[i], d.vy[i]));
+        const n = Math.max(1, Math.round(horizon * rate));
         const clip = (a: (number | null)[]) => a.map((v) => (v == null ? null : Math.max(v, 0.01)));
+        const lg = (v: number) => Math.log10(Math.max(v, 0.01)); // shapes on a log axis use log10 values
+        const path = (xs: number[], ys: number[]) => xs.map((x, q) => `${q ? "L" : "M"}${x},${ys[q]}`).join(" ");
+        /** future window from the playback time: kind "h" | "v" (error, log axis) or "gs" (speed) */
+        const future = (kind: "h" | "v" | "gs") => (t: number) => {
+          const i = Math.min(Math.round(t * rate), d.t.length - 1);
+          return predictors.flatMap(({ e, color }) => {
+            const E = e as Est;
+            const v = [E.x[i], E.y[i], E.z[i], E.vx[i], E.vy[i], E.vz[i]];
+            if (v.some((q) => q == null)) return [];
+            const [x, y, z, vx, vy, vz] = v as number[];
+            const xs: number[] = [], ys: number[] = [];
+            const step = Math.max(1, Math.floor(n / 40));
+            for (let s = 0; s <= n && i + s < d.t.length; s += step) {
+              const ts = s / rate, j = i + s;
+              xs.push(d.t[j]);
+              ys.push(kind === "gs" ? Math.hypot(vx, vy)
+                : kind === "h" ? lg(Math.hypot(x + vx * ts - d.x[j], y + vy * ts - d.y[j])) : lg(Math.abs(z + vz * ts - d.z[j])));
+            }
+            if (xs.length < 2) return [];
+            return [{ type: "path", xref: "x", yref: "y", path: path(xs, ys), line: { color, width: 1.2, dash: "dash" }, layer: "above" }];
+          });
+        };
         return [
-          { key: "ph", title: `horizontal error: estimate (solid) vs ${horizon} s prediction (dashed)`, unit: "m", log: true, layers: pe.flatMap((x) => [
-            { name: x.name, t: d.t, y: clip(x.e.err_h), color: x.color, width: 1.1 },
-            { name: `${x.name}, predicted`, t: x.p.t, y: x.p.eh, color: x.color, width: 1.4, dash: "dash" }]) },
-          { key: "pv", title: `vertical error: estimate (solid) vs ${horizon} s prediction (dashed)`, unit: "m", log: true, layers: pe.flatMap((x) => [
-            { name: x.name, t: d.t, y: clip(x.e.err_v), color: x.color, width: 1.1 },
-            { name: `${x.name}, predicted`, t: x.p.t, y: x.p.ev, color: x.color, width: 1.4, dash: "dash" }]) },
-          { key: "pg", title: "ground speed: truth, estimate, prediction", unit: "m/s", layers: [
-            { name: "truth", t: d.t, y: gsT, color: C.truth, width: 2 },
-            ...predictors.flatMap((x) => {
-              const e = x.e as Est;
-              const gs = e.vx.map((v, i) => (v == null || e.vy[i] == null ? null : Math.hypot(v, e.vy[i]!)));
-              return [{ name: x.name, t: d.t, y: gs, color: x.color, width: 1.1 },
-                { name: `${x.name}, predicted`, t: tt, y: gs.slice(0, tt.length), color: x.color, width: 1.4, dash: "dash" }];
-            }),
+          { key: "ph", title: `horizontal error: estimate, then ${horizon} s prediction (dashed)`, unit: "m", log: true, ahead: future("h"),
+            layers: predictors.map((x) => ({ name: x.name, t: d.t, y: clip(x.e.err_h), color: x.color, width: 1.1 })) },
+          { key: "pv", title: `vertical error: estimate, then ${horizon} s prediction (dashed)`, unit: "m", log: true, ahead: future("v"),
+            layers: predictors.map((x) => ({ name: x.name, t: d.t, y: clip(x.e.err_v), color: x.color, width: 1.1 })) },
+          { key: "pg", title: "ground speed", unit: "m/s", ahead: future("gs"), layers: [
+            { name: "truth", t: d.t, y: d.t.map((_, i) => Math.hypot(d.vx[i], d.vy[i])), color: C.truth, width: 2 },
+            ...predictors.map((x) => { const e = x.e as Est; return { name: x.name, t: d.t, y: e.vx.map((v, i) => (v == null || e.vy[i] == null ? null : Math.hypot(v, e.vy[i]!))), color: x.color, width: 1.1 }; }),
           ] },
         ];
       }
@@ -255,7 +265,7 @@ export default function Monitor({ res, layers, bottom, topLeft, predictTab = fal
         {topLeft ?? <VehicleView truth={d} vehicle={res.meta.vehicle_spec} cruiseAlt={res.meta.cruise_alt_m} phases={res.meta.phases} />}
         <Traj3D res={res} layers={layers} horizon={predictTab && showAhead ? horizon : null} />
         <TimePlot title="altitude" unit="m" layers={alt.L} duration={dur} yRange={alt.range} ahead={predictTab ? altAhead : undefined} />
-        {panels.map((p) => <TimePlot key={p.key} title={p.title} unit={p.unit} layers={p.layers} duration={dur} wrap360={p.wrap360} yRange={p.yRange} log={p.log} />)}
+        {panels.map((p) => <TimePlot key={p.key} title={p.title} unit={p.unit} layers={p.layers} duration={dur} wrap360={p.wrap360} yRange={p.yRange} log={p.log} ahead={predictTab && showAhead ? p.ahead : undefined} />)}
       </div>
       <PlaybackBar res={res} />
     </div>

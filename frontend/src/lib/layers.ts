@@ -3,7 +3,7 @@
 export interface Layers { truth: boolean; ins: boolean; nav: boolean; gps: boolean; radar: boolean; track: boolean; central: boolean; t2t: boolean; ci: boolean }
 export type LayerKey = keyof Layers;
 export type Bottom = "attitude" | "rates" | "motion" | "accel" | "gyro" | "errors" | "radar" | "quality" | "velocity" | "consistency" | "prediction";
-export const COLORS = { truth: "#38bdf8", ins: "#f59e0b", nav: "#fdba74", gps: "#34d399", meas: "#f472b6", radar: "#c084fc", track: "#f87171", central: "#e879f9", t2t: "#b8763e", ci: "#facc15" };
+export const COLORS = { truth: "#38bdf8", ins: "#f59e0b", nav: "#fdba74", gps: "#34d399", meas: "#f472b6", radar: "#c084fc", track: "#f87171", central: "#e879f9", t2t: "#8b5a2b", ci: "#3b5bdb" };
 export const LAYER_LABEL: Record<LayerKey, string> = {
   truth: "truth", ins: "IMU only (dead reckoning, no GPS)", nav: "onboard KF (IMU + GPS)", gps: "GPS", radar: "radar measurements", track: "ground tracker KF (radar)",
   central: "central station KF (all raw data)", t2t: "track-to-track", ci: "covariance intersection",

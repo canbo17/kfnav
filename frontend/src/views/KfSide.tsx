@@ -61,7 +61,7 @@ export default function KfPanel({ cfg, setCfg, res, layers, setLayers, bottom, s
 
       <Collapse id="kf-methods" title="Three Kalman filters, two ways to fuse">
         <p className="hint"><b>Onboard KF</b> (light orange): the aircraft's IMU + GPS filter. <b>Ground tracker KF</b> (red): the radar station's IMM tracker. <b>Central station KF</b> (magenta): one filter fed every raw measurement (IMU, GPS, radar).</p>
-        <p className="hint"><b>Post-estimate fusion</b> is not a filter: at each instant it combines the two finished estimates (onboard and ground tracker, each position + velocity with its uncertainty). <b>Track-to-track</b> (brown) adds their information, right only if their errors are independent. <b>Covariance intersection</b> (yellow) blends it so nothing is counted twice: never overconfident, a little pessimistic. The <b>consistency</b> row shows its weight on the onboard estimate.</p>
+        <p className="hint"><b>Post-estimate fusion</b> is not a filter: at each instant it combines the two finished estimates (onboard and ground tracker, each position + velocity with its uncertainty). <b>Track-to-track</b> (dark brown) adds their information, right only if their errors are independent. <b>Covariance intersection</b> (navy blue) blends it so nothing is counted twice: never overconfident, a little pessimistic. The <b>consistency</b> row shows its weight on the onboard estimate.</p>
       </Collapse>
     </>
   );

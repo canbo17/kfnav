@@ -62,10 +62,10 @@ export default function Traj3D({ res, layers, horizon = null }: { res: RunResult
         if (!on || v.some((q) => q == null)) continue;
         const [x, y, z, vx, vy, vz] = v as number[];
         out.push({ type: "scatter3d", mode: "lines+markers", name: "prediction", x: [x / 1000, (x + vx * horizon) / 1000], y: [y / 1000, (y + vy * horizon) / 1000], z: [z / 1000, (z + vz * horizon) / 1000],
-          line: { color, width: 4, dash: "dash" }, marker: { size: [0, 4], color }, hoverinfo: "skip" });
+          line: { color, width: 2, dash: "dash" }, marker: { size: [0, 3], color }, hoverinfo: "skip" });
       }
       out.push({ type: "scatter3d", mode: "markers", name: "truth ahead", x: [d.x[kk] / 1000], y: [d.y[kk] / 1000], z: [d.z[kk] / 1000],
-        marker: { size: 5, color: "rgba(0,0,0,0)", line: { color: COLORS.truth, width: 2 } }, hoverinfo: "skip" });
+        marker: { size: 4, color: "rgba(0,0,0,0)", line: { color: COLORS.truth, width: 1.5 } }, hoverinfo: "skip" });
     }
     return out;
   }, [res, layers, k, t, horizon, d]);

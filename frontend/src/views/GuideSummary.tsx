@@ -30,8 +30,8 @@ const ROWS: Row[] = [
   { m: "Radar (each site)", color: "#c084fc", in: ["the aircraft's echo"], how: "-", state: "-", out: "ground measurement z_radar (4) per scan" },
   { m: "Ground tracker KF (IMM EKF)", color: "#f87171", in: ["predict: constant-velocity model (no sensor)", "update: ground measurement z_radar of every radar"], how: "two Kalman filters (quiet, maneuver) corrected by each radar detection through the radar geometry, weighted by how well each predicted it.", state: "per model x = [p, v], P 6 x 6; mu", out: "ground estimate: x = [p, v], P 6 x 6, mu_maneuver" },
   { m: "Central station KF", color: "#e879f9", in: ["predict: onboard measurement f_b, w_b", "update: onboard measurement z_gps", "update: ground measurement z_radar"], how: "one Kalman filter given every raw measurement once, in time order.", state: "the onboard filter's 18 error states, P 18 x 18", out: "fused estimate: p, v, roll / pitch / yaw, P" },
-  { m: "Post-estimate fusion: track-to-track", color: "#b8763e", in: ["onboard estimate: x1 = [p, v], P1", "ground estimate: x2 = [p, v], P2"], how: "adds the information of both: P = (P1⁻¹ + P2⁻¹)⁻¹, x = P (P1⁻¹ x1 + P2⁻¹ x2). Each counts in full: right only if their errors are independent.", state: "none (combines at each instant)", out: "fused estimate: x = [p, v], P" },
-  { m: "Post-estimate fusion: covariance intersection", color: "#facc15", in: ["onboard estimate: x1, P1", "ground estimate: x2, P2"], how: "blends the information: P⁻¹ = w P1⁻¹ + (1 - w) P2⁻¹, w chosen for the tightest position. Shares add up to one, so evidence is never counted twice.", state: "none", out: "fused estimate: x, P, w" },
+  { m: "Post-estimate fusion: track-to-track", color: "#8b5a2b", in: ["onboard estimate: x1 = [p, v], P1", "ground estimate: x2 = [p, v], P2"], how: "adds the information of both: P = (P1⁻¹ + P2⁻¹)⁻¹, x = P (P1⁻¹ x1 + P2⁻¹ x2). Each counts in full: right only if their errors are independent.", state: "none (combines at each instant)", out: "fused estimate: x = [p, v], P" },
+  { m: "Post-estimate fusion: covariance intersection", color: "#3b5bdb", in: ["onboard estimate: x1, P1", "ground estimate: x2, P2"], how: "blends the information: P⁻¹ = w P1⁻¹ + (1 - w) P2⁻¹, w chosen for the tightest position. Shares add up to one, so evidence is never counted twice.", state: "none", out: "fused estimate: x, P, w" },
   { m: "Prediction (Prediction tab)", in: ["estimate of the onboard, ground tracker or central station KF: x = [p, v] at time t; tau = samples x sample period"], how: "the constant-velocity state function, no measurement: p + v tau.", state: "-", out: "x(t + tau) = [p + v tau, v], dashed in the plots, compared with the truth at t + tau" },
 ];
 
@@ -41,8 +41,8 @@ const PLACES: Place[] = [
   { m: "Onboard KF (IMU + GPS)", color: "#fdba74", where: "aircraft", air: "onboard measurement f_b, w_b, z_gps", ground: "-", link: "nothing" },
   { m: "Ground tracker KF", color: "#f87171", where: "ground station", air: "-", ground: "ground measurement z_radar of every radar", link: "nothing" },
   { m: "Central station KF", color: "#e879f9", where: "one place: aircraft or ground", air: "onboard measurement f_b, w_b, z_gps", ground: "ground measurement z_radar", link: "all raw data of the other side: every radar detection up (4 numbers per detection), or the IMU stream down (6 numbers x 100 per second) plus GPS" },
-  { m: "Post-estimate fusion: track-to-track", color: "#b8763e", where: "either side (or a third node)", air: "onboard estimate x, P", ground: "ground estimate x, P", link: "one finished estimate: x (6) + P (21 unique numbers), e.g. once per second" },
-  { m: "Post-estimate fusion: covariance intersection", color: "#facc15", where: "either side", air: "onboard estimate x, P", ground: "ground estimate x, P", link: "same as track-to-track" },
+  { m: "Post-estimate fusion: track-to-track", color: "#8b5a2b", where: "either side (or a third node)", air: "onboard estimate x, P", ground: "ground estimate x, P", link: "one finished estimate: x (6) + P (21 unique numbers), e.g. once per second" },
+  { m: "Post-estimate fusion: covariance intersection", color: "#3b5bdb", where: "either side", air: "onboard estimate x, P", ground: "ground estimate x, P", link: "same as track-to-track" },
 ];
 
 export default function GuideSummary() {

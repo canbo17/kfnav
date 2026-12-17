@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "lucide-react": "^1.88.0",
     "maplibre-gl": "^6.21.0",
     "plotly.js-dist-min": "^4.3.1",

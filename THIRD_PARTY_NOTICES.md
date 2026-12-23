@@ -9,7 +9,7 @@ It relies on the following third-party works, each under its own terms.
   J. Basic Eng. 82(1), 35-45, doi:10.1115/1.3662552.
 - WGS-84 geodetic / ECEF / ENU conversions: NIMA TR8350.2, Department of Defense World Geodetic
   System 1984.
-- (Added as implemented: IMU error models, EKF, consistency tests; see skills.md Section 10.)
+- (Added as implemented: IMU error models, EKF, consistency tests; see the Guide's "References and credits".)
 
 ## Software (runtime and build; used as libraries, not modified)
 

@@ -17,3 +17,7 @@ dist/
 build/
 .impeccable/config.local.json
 .impeccable/cache/
+
+# private working notes (local only)
+CLAUDE.md
+skills.md

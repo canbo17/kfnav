@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Ali Can Bakir. All rights reserved. Proprietary; see LICENSE.
+import { Analytics } from "@vercel/analytics/react";
 import { BookOpen, Crosshair, Home, Map as MapIcon, Plane, Radar, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Presets, type RunResult, type SensorConfig } from "./api";
@@ -151,6 +152,7 @@ export default function App() {
             topLeft={tab === "tracker" && sensors ? <TrackerMap res={res} layers={layers} radars={sensors.tracker.radars} onRadars={(r) => setSensors({ ...sensors, tracker: { ...sensors.tracker, radars: r } })} /> : undefined} />
         </div>
       )}
+      <Analytics />
     </div>
   );
 }
